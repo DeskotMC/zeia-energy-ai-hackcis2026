@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "generado_en": "2026-12-01T05:45:34.370188+00:00",
+    "generado_en": "2026-12-02T19:18:31.013844+00:00",
     "empresa": "TIENDAS PERUANAS S.A. (Salaverry)",
     "punto_suministro": "2624580",
     "proveedor_electrico": "kallpageneracion.com.pe",
@@ -37,17 +37,17 @@
     ]
   },
   "resumen_ejecutivo": {
-    "titular": "El área de mayor gasto es 'TG-TR2 (TF-AA) - HVAC' (42.2% del consumo). Se identificó un ahorro directo estimado de USD 822.63/mes (S/ 3,084.86/mes | USD 9,871.55/año) mediante control de picos en Hora Punta, eliminación de anomalías nocturnas y compensación reactiva.",
+    "titular": "El área de mayor gasto es 'TG-TR2 (TF-AA) - HVAC' (42.2% del consumo). Se identificó un ahorro directo estimado de USD 722.02/mes (S/ 2,707.57/mes | USD 8,664.23/año) mediante control de picos en Hora Punta, eliminación de anomalías nocturnas y compensación reactiva.",
     "consumo_mensual_promedio_telemetria_kwh": 212258.43,
     "gasto_mensual_vigente_boleta_usd": 54504.17,
     "gasto_mensual_vigente_boleta_pen": 204390.64,
     "costo_marginal_vigente_kwh_usd": 0.18358,
     "costo_marginal_vigente_kwh_pen": 0.68844,
-    "ahorro_mensual_estimado_usd": 822.63,
-    "ahorro_mensual_estimado_pen": 3084.86,
-    "ahorro_anual_estimado_usd": 9871.55,
-    "ahorro_anual_estimado_pen": 37018.32,
-    "porcentaje_ahorro_sobre_factura_vigente": 1.51
+    "ahorro_mensual_estimado_usd": 722.02,
+    "ahorro_mensual_estimado_pen": 2707.57,
+    "ahorro_anual_estimado_usd": 8664.23,
+    "ahorro_anual_estimado_pen": 32490.87,
+    "porcentaje_ahorro_sobre_factura_vigente": 1.32
   },
   "area_mayor_gasto": {
     "area_principal": {
@@ -329,9 +329,9 @@
     ]
   },
   "penalidades_y_calidad_energia": {
-    "penalidad_reactiva_inductiva_mensual_promedio_pen": 1286.27,
-    "penalidad_reactiva_inductiva_mensual_promedio_usd": 343.01,
-    "penalidad_reactiva_acumulada_periodo_pen": 7717.63,
+    "penalidad_reactiva_inductiva_mensual_promedio_pen": 909.0,
+    "penalidad_reactiva_inductiva_mensual_promedio_usd": 242.4,
+    "penalidad_reactiva_acumulada_periodo_pen": 6363.0,
     "sensores_con_bajo_factor_potencia": [
       {
         "tablero": "TG-TR2 (TF-AA) - HVAC",
@@ -376,15 +376,15 @@
         "rol_inferido": "submedidor_circuito"
       }
     ],
-    "variacion_precio_energia_periodo_pct": 230.45,
+    "variacion_precio_energia_periodo_pct": 225.72,
     "potencia_contratada_hp_kw": 686.0,
     "demanda_coincidente_ultimo_mes_kw": 534.0
   },
   "ahorro_estimado": {
-    "total_mensual_usd": 822.63,
-    "total_mensual_pen": 3084.86,
-    "total_anual_usd": 9871.55,
-    "total_anual_pen": 37018.32,
+    "total_mensual_usd": 722.02,
+    "total_mensual_pen": 2707.57,
+    "total_anual_usd": 8664.23,
+    "total_anual_pen": 32490.87,
     "desglose_por_palanca": [
       {
         "palanca": "Consumo fantasma nocturno (anomalías IsolationForest)",
@@ -402,10 +402,10 @@
       },
       {
         "palanca": "Eliminación de penalidad por exceso de energía reactiva inductiva",
-        "base_calculo": "Promedio facturado en 6 boletas (c/IGV)",
-        "ahorro_mensual_usd": 343.01,
-        "ahorro_mensual_pen": 1286.29,
-        "ahorro_anual_usd": 4116.12
+        "base_calculo": "Promedio facturado en 7 boletas (c/IGV)",
+        "ahorro_mensual_usd": 242.4,
+        "ahorro_mensual_pen": 909.0,
+        "ahorro_anual_usd": 2908.8
       }
     ],
     "oportunidad_adicional_no_incluida_en_total": {
@@ -492,17 +492,17 @@
   "recomendaciones_accionables": [
     {
       "prioridad": 1,
-      "categoria": "Compensacion_Energia_Reactiva",
-      "titulo": "Instalar o recalibrar banco automático de condensadores",
-      "detalle": "La empresa paga penalidades recurrentes por exceso de energía reactiva inductiva (promedio S/ 1,286.27/mes = USD 343.01/mes c/IGV). Los puntos con menor factor de potencia mediano en telemetría son: TF-VM (FP=0.157), TF-UMAS 1 (FP=0.447), Tablero TD-FE (FP=0.474).",
-      "ahorro_mensual_estimado_usd": 343.01
-    },
-    {
-      "prioridad": 2,
       "categoria": "Consumo_Fantasma_Nocturno",
       "titulo": "Automatizar apagado nocturno (00:00–05:59) y auditar encendidos fuera de horario",
       "detalle": "IsolationForest detectó 851 horas anómalas nocturnas (1,350.6 kWh/mes evitables en alimentadores principales), concentradas en: Tablero TD-A2 (Alumbrado Segundo Piso), Llave general TG-TR1, Llave General TGE-TR1. Corregir estos encendidos atípicos ahorra ~USD 247.95/mes.",
       "ahorro_mensual_estimado_usd": 247.95
+    },
+    {
+      "prioridad": 2,
+      "categoria": "Compensacion_Energia_Reactiva",
+      "titulo": "Instalar o recalibrar banco automático de condensadores",
+      "detalle": "La empresa paga penalidades recurrentes por exceso de energía reactiva inductiva (promedio S/ 909.00/mes = USD 242.40/mes c/IGV). Los puntos con menor factor de potencia mediano en telemetría son: TF-VM (FP=0.157), TF-UMAS 1 (FP=0.447), Tablero TD-FE (FP=0.474).",
+      "ahorro_mensual_estimado_usd": 242.4
     },
     {
       "prioridad": 3,
@@ -514,8 +514,8 @@
     {
       "prioridad": 4,
       "categoria": "Riesgo_Contractual_Tarifario",
-      "titulo": "Revisar cláusula de indexación o renegociar PPA (alza de +230.4% en energía)",
-      "detalle": "El precio unitario de la energía subió 230.4% entre Abril 2026 y Setiembre 2026, llevando el costo marginal vigente a USD 0.1836/kWh (S/ 0.6884/kWh c/IGV). Esta alza duplica el retorno (ROI) de cualquier proyecto de eficiencia energética y justifica evaluar renegociación contractual.",
+      "titulo": "Revisar cláusula de indexación o renegociar PPA (alza de +225.7% en energía)",
+      "detalle": "El precio unitario de la energía subió 225.7% entre None y Setiembre 2026, llevando el costo marginal vigente a USD 0.1836/kWh (S/ 0.6884/kWh c/IGV). Esta alza duplica el retorno (ROI) de cualquier proyecto de eficiencia energética y justifica evaluar renegociación contractual.",
       "ahorro_mensual_estimado_usd": null
     }
   ]

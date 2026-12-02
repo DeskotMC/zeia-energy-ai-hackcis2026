@@ -16,6 +16,8 @@ __pycache__/
 data/raw/*
 !data/raw/.gitkeep
 data/raw/*.csv
+data/raw/*.pdf
+data/raw/*.dxf
 data/raw/*.xlsx
 data/raw/*.xls
 data/raw/*.parquet
@@ -24,11 +26,21 @@ data/raw/*.dwg
 # Processed artifacts (regenerable) & temporary uploads
 data/processed/*.parquet
 data/processed/*.csv
+data/demo_backup/*.parquet
 data/uploads/
+
+# Temporary video generation artifacts & logs
+temp_video/
+temp_narracion.mp3
+generar_video_demo.py
+*.webm
+*.log
 
 # Environment & local IDE / OS files
 .env
 .env.local
+.env.*.local
+!.env.example
 .DS_Store
 Thumbs.db
 .vscode/

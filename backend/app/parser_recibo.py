@@ -380,18 +380,21 @@ def parse_single_pdf(pdf_path: Path, fx_pen_per_usd: float = DEFAULT_FX_PEN_PER_
 
 
 def run_parser_recibos(
-    source_path: str | Path = DEFAULT_RAW_DIR,
+    source_path: str | Path | list[str | Path] = DEFAULT_RAW_DIR,
     output_path: str | Path = DEFAULT_OUTPUT_PATH,
     fx_pen_per_usd: float = DEFAULT_FX_PEN_PER_USD,
 ) -> dict[str, Any]:
-    """Procesa uno o todos los PDFs de boletas y exporta data/processed/tarifa_actual.json."""
-    source = Path(source_path)
+    """Procesa uno o múltiples PDFs de boletas (archivo, directorio o lista) y exporta data/processed/tarifa_actual.json."""
     output = Path(output_path)
     output.parent.mkdir(parents=True, exist_ok=True)
 
-    pdf_files = [source] if source.is_file() else sorted(source.glob("*.pdf"))
+    if isinstance(source_path, list):
+        pdf_files = [Path(p) for p in source_path if Path(p).is_file()]
+    else:
+        source = Path(source_path)
+        pdf_files = [source] if source.is_file() else sorted(source.glob("*.pdf"))
     if not pdf_files:
-        raise FileNotFoundError(f"No se encontraron archivos PDF en {source}")
+        raise FileNotFoundError(f"No se encontraron archivos PDF en {source_path}")
 
     parsed_bills = [parse_single_pdf(p, fx_pen_per_usd=fx_pen_per_usd) for p in pdf_files]
     parsed_bills.sort(key=lambda b: (b["anio"] or 0, b["mes"] or 0, b["archivo"]))
@@ -399,7 +402,7 @@ def run_parser_recibos(
     recibo_vigente = parsed_bills[-1]
     primer_recibo = parsed_bills[0]
 
-    # Estadísticas históricas de tarifas y penalidades
+    # Estadísticas históricas y promedios tarifarios de todas las boletas procesadas
     precios_mwh = [
         b["tarifas_unitarias"]["precio_energia_nominal_usd_mwh"]
         for b in parsed_bills
@@ -408,6 +411,28 @@ def run_parser_recibos(
     variacion_precio_energia_pct = None
     if len(precios_mwh) >= 2 and precios_mwh[0] > 0:
         variacion_precio_energia_pct = round(((precios_mwh[-1] - precios_mwh[0]) / precios_mwh[0]) * 100.0, 2)
+
+    marginales_usd = [
+        float(b["tarifas_unitarias"]["costo_marginal_kwh_con_igv_usd"])
+        for b in parsed_bills
+        if (b["tarifas_unitarias"].get("costo_marginal_kwh_con_igv_usd") or 0) > 0
+    ]
+    costo_marginal_prom_usd = round(sum(marginales_usd) / len(marginales_usd), 6) if marginales_usd else 0.0
+    costo_marginal_vig_usd = recibo_vigente["tarifas_unitarias"]["costo_marginal_kwh_con_igv_usd"] or costo_marginal_prom_usd
+    costo_marginal_vig_pen = recibo_vigente["tarifas_unitarias"]["costo_marginal_kwh_con_igv_pen"] or round(
+        costo_marginal_vig_usd * fx_pen_per_usd, 6
+    )
+
+    demandas_usd_kw = [
+        float(b["tarifas_unitarias"]["costo_demanda_hp_con_igv_usd_kw"])
+        for b in parsed_bills
+        if (b["tarifas_unitarias"].get("costo_demanda_hp_con_igv_usd_kw") or 0) > 0
+    ]
+    costo_demanda_prom_usd_kw = round(sum(demandas_usd_kw) / len(demandas_usd_kw), 4) if demandas_usd_kw else 0.0
+    costo_demanda_vig_usd_kw = recibo_vigente["tarifas_unitarias"]["costo_demanda_hp_con_igv_usd_kw"] or costo_demanda_prom_usd_kw
+    costo_demanda_vig_pen_kw = recibo_vigente["tarifas_unitarias"]["costo_demanda_hp_con_igv_pen_kw"] or round(
+        costo_demanda_vig_usd_kw * fx_pen_per_usd, 4
+    )
 
     penalidad_reactiva_acum_pen = round(
         sum(b["penalidades"]["monto_reactiva_inductiva_con_igv_pen"] for b in parsed_bills), 2
@@ -430,12 +455,14 @@ def run_parser_recibos(
         "recibo_vigente": recibo_vigente,
         "tarifa_efectiva_vigente": {
             "periodo": recibo_vigente["periodo"],
-            "costo_marginal_kwh_con_igv_usd": recibo_vigente["tarifas_unitarias"]["costo_marginal_kwh_con_igv_usd"],
-            "costo_marginal_kwh_con_igv_pen": recibo_vigente["tarifas_unitarias"]["costo_marginal_kwh_con_igv_pen"],
+            "costo_marginal_kwh_con_igv_usd": costo_marginal_vig_usd,
+            "costo_marginal_kwh_con_igv_pen": costo_marginal_vig_pen,
+            "costo_marginal_kwh_promedio_con_igv_usd": costo_marginal_prom_usd,
             "costo_energia_hp_usd_kwh": recibo_vigente["tarifas_unitarias"]["costo_energia_efectivo_hp_usd_kwh"],
             "costo_energia_hfp_usd_kwh": recibo_vigente["tarifas_unitarias"]["costo_energia_efectivo_hfp_usd_kwh"],
-            "costo_demanda_hp_con_igv_usd_kw": recibo_vigente["tarifas_unitarias"]["costo_demanda_hp_con_igv_usd_kw"],
-            "costo_demanda_hp_con_igv_pen_kw": recibo_vigente["tarifas_unitarias"]["costo_demanda_hp_con_igv_pen_kw"],
+            "costo_demanda_hp_con_igv_usd_kw": costo_demanda_vig_usd_kw,
+            "costo_demanda_hp_con_igv_pen_kw": costo_demanda_vig_pen_kw,
+            "costo_demanda_hp_promedio_con_igv_usd_kw": costo_demanda_prom_usd_kw,
             "penalidad_reactiva_mensual_vigente_pen": recibo_vigente["penalidades"]["monto_reactiva_inductiva_con_igv_pen"],
             "penalidad_reactiva_mensual_promedio_pen": penalidad_reactiva_prom_pen,
             "penalidad_reactiva_mensual_promedio_usd": penalidad_reactiva_prom_usd,

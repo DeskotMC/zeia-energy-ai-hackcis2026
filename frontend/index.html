@@ -1,0 +1,3703 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZEIA Energy AI | Gestión Energética Inteligente</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2310b981'/%3E%3Cstop offset='100%25' stop-color='%232563eb'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M36 10L16 36h14l-3 18 21-26H34l2-18z' fill='%23ffffff' stroke='%23ffffff' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS, Three.js (+ OrbitControls) & Chart.js vía CDN (sin Node.js) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body { min-height: 100%; font-family: 'Inter', system-ui, sans-serif; background-color: #f8fafc; color: #0f172a; scroll-behavior: smooth; }
+    @media (min-width: 1024px) {
+      html, body { height: 100%; }
+    }
+
+    /* Subtle calm welcome banner fade */
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .fade-in-calm { animation: fadeSlideIn 0.45s ease-out both; }
+
+    /* ===================================================================== */
+    /* INTRO SPLASH (TECHNICAL GRID + GLASSMORPHISM) & 3D ZEIA BOT CARRIER   */
+    /* ===================================================================== */
+    #zeiaIntroSplash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background-color: #f8fafc;
+      background-image:
+        radial-gradient(circle at 50% 44%, rgba(255, 255, 255, 0.96) 0%, rgba(236, 253, 245, 0.78) 46%, rgba(239, 246, 255, 0.92) 100%),
+        linear-gradient(to right, rgba(16, 185, 129, 0.07) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(37, 99, 235, 0.06) 1px, transparent 1px);
+      background-size: 100% 100%, 38px 38px, 38px 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 1.25rem 0;
+      transition: opacity 0.65s ease, visibility 0.65s ease;
+    }
+    #zeiaIntroSplash.fade-out {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .splash-glass-card {
+      background: rgba(255, 255, 255, 0.68);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+
+    @keyframes splashFloatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-9px); }
+    }
+    .splash-float-a { animation: splashFloatSlow 6.5s ease-in-out infinite; }
+    .splash-float-b { animation: splashFloatSlow 7.8s ease-in-out 1.4s infinite; }
+    .splash-float-c { animation: splashFloatSlow 7.1s ease-in-out 0.7s infinite; }
+    .splash-float-d { animation: splashFloatSlow 8.2s ease-in-out 2.1s infinite; }
+
+    #zeiaRobotCarrier {
+      position: fixed;
+      z-index: 10000;
+      width: 230px;
+      height: 230px;
+      left: 50%;
+      top: 48%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      transition: left 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+                  top 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+                  width 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+                  height 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #zeiaRobotCarrier.splash-snapped {
+      transition: none;
+    }
+    #zeiaRobotCarrier.docked-in-panel {
+      position: relative !important;
+      z-index: 5 !important;
+      left: auto !important;
+      top: auto !important;
+      transform: none !important;
+      width: 100% !important;
+      height: 100% !important;
+      pointer-events: auto;
+      transition: none !important;
+    }
+    #zeiaRobotCanvasWrap {
+      width: 100%;
+      height: 100%;
+    }
+    #zeiaRobotCanvasWrap canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      outline: none;
+    }
+
+    /* Subtle speaking ring pulse inside the 160px 3D robot stage */
+    #zeiaSidebarStageSlot.speaking {
+      box-shadow: inset 0 0 0 2px rgba(16, 185, 129, 0.35);
+    }
+    #zeiaSidebarStageSlot.listening {
+      box-shadow: inset 0 0 0 2px rgba(239, 68, 68, 0.45);
+    }
+
+    /* Subtle 2D Unifilar Schematic Card Hover & Selection */
+    .sch-box {
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+    }
+    .sch-box:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 18px -6px rgba(15, 23, 42, 0.14);
+    }
+    .sch-box.sch-selected {
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.3), 0 8px 18px -6px rgba(37, 99, 235, 0.2);
+      border-color: #2563eb !important;
+    }
+
+    /* Clean Range Slider */
+    input[type="range"].zeia-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 9px;
+      border-radius: 9999px;
+      background: linear-gradient(90deg, #10b981 0%, #2563eb 100%);
+      outline: none;
+    }
+    input[type="range"].zeia-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background: #ffffff;
+      border: 4px solid #10b981;
+      box-shadow: 0 3px 10px rgba(16, 185, 129, 0.35);
+      cursor: pointer;
+    }
+
+    #scene3dContainer canvas { display: block; outline: none; width: 100% !important; height: 100% !important; }
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col antialiased selection:bg-emerald-100 selection:text-emerald-900">
+
+  <!-- ======================================================================= -->
+  <!-- INTRO SPLASH (DIRECT GREETING + TECHNICAL BLUEPRINT & GLASS CARDS)      -->
+  <!-- ======================================================================= -->
+  <div id="zeiaIntroSplash" role="dialog" aria-label="Bienvenida de Zeia">
+    <!-- Subtle Background Electrical Blueprint Lines -->
+    <svg class="pointer-events-none absolute inset-0 w-full h-full opacity-35" viewBox="0 0 1440 900" fill="none" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <path d="M0 210 H310 L350 250 H520" stroke="#10b981" stroke-width="1.2" stroke-dasharray="6 6" />
+      <path d="M1440 230 H1120 L1080 270 H920" stroke="#2563eb" stroke-width="1.2" stroke-dasharray="6 6" />
+      <path d="M0 680 H260 L310 630 H490" stroke="#2563eb" stroke-width="1.1" stroke-dasharray="5 7" />
+      <path d="M1440 660 H1160 L1110 610 H940" stroke="#10b981" stroke-width="1.1" stroke-dasharray="5 7" />
+      <circle cx="310" cy="210" r="4" fill="#10b981" fill-opacity="0.45" />
+      <circle cx="1120" cy="230" r="4" fill="#2563eb" fill-opacity="0.45" />
+      <circle cx="260" cy="680" r="4" fill="#2563eb" fill-opacity="0.45" />
+      <circle cx="1160" cy="660" r="4" fill="#10b981" fill-opacity="0.45" />
+    </svg>
+
+    <div class="relative z-10 w-full max-w-6xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 items-center gap-8">
+
+      <!-- LEFT CONTEXT CARDS (GLASSMORPHISM: MINI UNIFILAR + ANOMALY DETECTION) -->
+      <div class="hidden lg:flex lg:col-span-3 flex-col gap-5">
+        <!-- Decorative Mini Unifilar Diagram Card -->
+        <div class="splash-glass-card splash-float-a rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Topología Unifilar</span>
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          </div>
+          <svg viewBox="0 0 220 92" class="w-full h-20" fill="none" aria-hidden="true">
+            <!-- Busbar orthogonal lines -->
+            <path d="M110 18 V36 M40 36 H180 M40 36 V52 M110 36 V52 M180 36 V52" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round" />
+            <path d="M40 68 V80 M110 68 V80 M180 68 V80" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="3 3" />
+            <!-- Main Root Node -->
+            <rect x="78" y="4" width="64" height="16" rx="6" fill="#ecfdf5" stroke="#10b981" stroke-width="1.4" />
+            <circle cx="88" cy="12" r="3" fill="#10b981" />
+            <rect x="96" y="10" width="36" height="4" rx="2" fill="#059669" fill-opacity="0.45" />
+            <!-- Sub-boards (Green / Amber / Red) -->
+            <rect x="18" y="52" width="44" height="16" rx="5" fill="#fff1f2" stroke="#ef4444" stroke-width="1.4" />
+            <circle cx="28" cy="60" r="2.8" fill="#ef4444" />
+            <rect x="35" y="58" width="20" height="3.5" rx="1.7" fill="#ef4444" fill-opacity="0.45" />
+
+            <rect x="88" y="52" width="44" height="16" rx="5" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.4" />
+            <circle cx="98" cy="60" r="2.8" fill="#f59e0b" />
+            <rect x="105" y="58" width="20" height="3.5" rx="1.7" fill="#f59e0b" fill-opacity="0.45" />
+
+            <rect x="158" y="52" width="44" height="16" rx="5" fill="#ecfdf5" stroke="#10b981" stroke-width="1.4" />
+            <circle cx="168" cy="60" r="2.8" fill="#10b981" />
+            <rect x="175" y="58" width="20" height="3.5" rx="1.7" fill="#10b981" fill-opacity="0.45" />
+          </svg>
+          <p class="text-[11px] text-slate-500 mt-1">Mapa eléctrico vivo por tablero y carga.</p>
+        </div>
+
+        <!-- Anomaly Detection AI Card -->
+        <div class="splash-glass-card splash-float-b rounded-2xl p-4 ml-4">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l2.5-6 4 12 2.5-6H21" />
+              </svg>
+            </div>
+            <div>
+              <p class="text-xs font-extrabold text-slate-800 leading-tight">Detección de Anomalías IA</p>
+              <p class="text-[10px] font-semibold text-emerald-700 mt-0.5">Picos, fugas nocturnas y FP</p>
+            </div>
+          </div>
+          <div class="mt-3 flex items-center justify-between text-[10px] text-slate-500">
+            <span>Monitoreo continuo 24/7</span>
+            <span class="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold">Activo</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- CENTER STAGE: HERO TITLE + 3D BOT GREETING + DIRECT SPEECH BUBBLE + CLEAN "INICIAR" BUTTON -->
+      <div class="lg:col-span-6 flex flex-col items-center justify-center text-center">
+        <!-- Prominent Hero Title & Subtitle Above the 3D Bot -->
+        <div class="mb-2 fade-in-calm">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50/90 border border-emerald-200 text-emerald-700 text-[11px] font-bold uppercase tracking-wider mb-2.5 shadow-sm">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            Plataforma de Inteligencia Energética
+          </div>
+          <h1 class="text-4xl sm:text-5xl font-black tracking-tight bg-gradient-to-r from-slate-900 via-emerald-700 to-blue-700 bg-clip-text text-transparent leading-tight">
+            ZEIA Energy AI
+          </h1>
+          <p class="mt-2 text-sm sm:text-base font-medium text-slate-600 max-w-lg mx-auto">
+            Transformamos tus planos eléctricos y datos en ahorro real
+          </p>
+        </div>
+
+        <!-- Exact Centered Slot for the Floating 3D Robot Carrier -->
+        <div id="splashBotSlot" class="w-[180px] h-[175px] sm:w-[230px] sm:h-[220px] shrink-0 my-1" aria-hidden="true"></div>
+
+        <!-- Direct Friendly Greeting Bubble -->
+        <div class="max-w-md mx-auto splash-glass-card rounded-2xl px-5 sm:px-6 py-3.5 fade-in-calm">
+          <p class="text-sm sm:text-[15px] font-bold text-slate-800 leading-snug">
+            “¡Hola, amigos! ¿Qué tal? Soy Zeia, tu asistente de energía. Estoy listo para ayudarte a ahorrar.”
+          </p>
+        </div>
+
+        <!-- 2 Clear Entry Options (Side by side on desktop, stacked on mobile) -->
+        <div id="splashActionRow" class="mt-5 w-full max-w-md flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 fade-in-calm">
+          <button id="btnSplashUpload" type="button" onclick="handleSplashChoice('upload')"
+            class="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-blue-600 hover:from-emerald-600 hover:to-blue-700 text-white text-sm font-extrabold shadow-lg shadow-emerald-600/25 transition active:scale-95 cursor-pointer">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+            </svg>
+            <span>Subir archivos de mi empresa</span>
+          </button>
+          <button id="btnSplashDemo" type="button" onclick="handleSplashChoice('demo')"
+            class="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-white/90 hover:bg-white text-slate-800 border-2 border-slate-300 hover:border-emerald-500 text-sm font-bold shadow-sm transition active:scale-95 cursor-pointer">
+            <span>Explorar Demo Cargada</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- RIGHT CONTEXT CARDS (GLASSMORPHISM: MINI SAVINGS CHART + COST OPTIMIZATION) -->
+      <div class="hidden lg:flex lg:col-span-3 flex-col gap-5">
+        <!-- Decorative Mini Savings Bar Chart Card -->
+        <div class="splash-glass-card splash-float-c rounded-2xl p-4 mr-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Proyección de Ahorro</span>
+            <span class="text-[11px] font-extrabold text-emerald-600">-20%</span>
+          </div>
+          <div class="h-20 flex items-end justify-between gap-2 px-1 pt-2">
+            <div class="flex-1 flex flex-col items-center gap-1">
+              <div class="w-full rounded-t-md bg-slate-300/80" style="height: 54px;"></div>
+              <span class="text-[9px] font-semibold text-slate-400">Base</span>
+            </div>
+            <div class="flex-1 flex flex-col items-center gap-1">
+              <div class="w-full rounded-t-md bg-blue-400/75" style="height: 44px;"></div>
+              <span class="text-[9px] font-semibold text-slate-400">Mes 1</span>
+            </div>
+            <div class="flex-1 flex flex-col items-center gap-1">
+              <div class="w-full rounded-t-md bg-teal-400/85" style="height: 36px;"></div>
+              <span class="text-[9px] font-semibold text-slate-400">Mes 2</span>
+            </div>
+            <div class="flex-1 flex flex-col items-center gap-1">
+              <div class="w-full rounded-t-md bg-emerald-500/90" style="height: 29px;"></div>
+              <span class="text-[9px] font-semibold text-emerald-700">Meta</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cost Optimization Card -->
+        <div class="splash-glass-card splash-float-d rounded-2xl p-4">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+              </svg>
+            </div>
+            <div>
+              <p class="text-xs font-extrabold text-slate-800 leading-tight">Optimización de Costos Energéticos</p>
+              <p class="text-[10px] font-semibold text-blue-700 mt-0.5">Simulador y plan de acción</p>
+            </div>
+          </div>
+          <div class="mt-3 w-full h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
+            <div class="h-full w-4/5 rounded-full bg-gradient-to-r from-emerald-500 to-blue-600"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 3D Robot Carrier (starts large in Intro Splash, then docks smoothly into right panel 160px stage) -->
+  <div id="zeiaRobotCarrier" aria-label="Robot 3D ZEIA">
+    <div id="zeiaRobotCanvasWrap"></div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- TOP NAVIGATION BAR (RESPONSIVE FLEX-WRAP ON MOBILE, CRISP 64px ON PC)   -->
+  <!-- ======================================================================= -->
+  <header class="min-h-[4rem] lg:h-16 shrink-0 sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200 px-3 sm:px-6 py-2.5 lg:py-0 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+    <!-- Brand -->
+    <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-blue-600 flex items-center justify-center text-white shadow-sm shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 2L3 14h7l-1 8 10-12h-7l1-8z" />
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 truncate">ZEIA Energy AI</h1>
+          <span class="hidden xl:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Gestión Inteligente</span>
+        </div>
+        <p id="headerCompanySubtitle" class="text-[11px] sm:text-xs text-slate-500 truncate max-w-[190px] sm:max-w-[260px]">Cargando empresa...</p>
+      </div>
+    </div>
+
+    <!-- View Switcher -->
+    <div class="order-3 lg:order-2 w-full lg:w-auto flex items-center justify-center bg-slate-100 p-1 rounded-xl border border-slate-200" role="tablist" aria-label="Selector de vista">
+      <button id="btnModeGerente" type="button" onclick="setMode('gerente')"
+        class="flex-1 lg:flex-none flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-blue-700 shadow-sm whitespace-nowrap">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" />
+        </svg>
+        <span>Vista Ejecutiva</span>
+      </button>
+      <button id="btnModeIngeniero" type="button" onclick="setMode('ingeniero')"
+        class="flex-1 lg:flex-none flex items-center justify-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8M14 7h7v7" />
+        </svg>
+        <span>Vista Técnica</span>
+      </button>
+    </div>
+
+    <!-- Right Actions -->
+    <div class="order-2 lg:order-3 flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <button type="button" onclick="scrollToZeiaMobile()"
+        class="lg:hidden inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+        <span>🤖</span><span>ZEIA</span>
+      </button>
+      <button id="btnExportPdf" type="button" onclick="exportExecutivePdf()" title="Descargar reporte ejecutivo en PDF"
+        class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-semibold shadow-sm transition-all whitespace-nowrap">
+        <svg class="w-4 h-4 text-rose-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3M6 20h12a2 2 0 002-2V8.828a2 2 0 00-.586-1.414l-4.828-4.828A2 2 0 0013.172 2H6a2 2 0 00-2 2v14a2 2 0 002 2z" />
+        </svg>
+        <span class="hidden sm:inline">Exportar PDF</span>
+        <span class="sm:hidden">PDF</span>
+      </button>
+      <button type="button" onclick="openUploadModal()"
+        class="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all whitespace-nowrap">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+        </svg>
+        <span class="hidden sm:inline">Cargar Nueva Empresa</span>
+        <span class="sm:hidden">Cargar</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ======================================================================= -->
+  <!-- 1. RESPONSIVE LAYOUT: 1 COLUMN ON MOBILE, 2 COLUMNS (65% / 35%) ON PC  -->
+  <!-- ======================================================================= -->
+  <div class="flex-1 flex flex-col lg:flex-row lg:min-h-0 lg:overflow-hidden relative">
+
+    <!-- =================================================================== -->
+    <!-- LEFT COLUMN (65% ON PC, FULL WIDTH ON MOBILE): DASHBOARD            -->
+    <!-- =================================================================== -->
+    <main id="dashboardScrollArea" class="w-full lg:w-[65%] lg:h-full lg:overflow-y-auto px-3.5 sm:px-6 py-4 sm:py-5 space-y-5 bg-slate-50/75">
+
+      <!-- Status Banner -->
+      <div id="globalBanner" class="hidden rounded-xl p-3.5 border text-sm font-medium flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span id="globalBannerIcon" class="font-bold"></span>
+          <span id="globalBannerText"></span>
+        </div>
+        <button type="button" onclick="hideBanner()" class="text-xs underline opacity-75 hover:opacity-100">Cerrar</button>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- MODO GERENTE (DIDÁCTICO — MAPA 3D AMPLIO + SIMULADOR) -->
+      <!-- ================================================================= -->
+      <div id="managerView" class="space-y-5">
+
+        <!-- 3 Crisp Summary Cards -->
+        <section aria-label="Resumen Ejecutivo" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Gasto Total Mensual</p>
+                <p id="kpiGastoUsd" class="mt-1 text-2xl font-extrabold text-slate-900 tracking-tight truncate">—</p>
+                <p id="kpiGastoPen" class="mt-0.5 text-xs font-medium text-slate-500 truncate">—</p>
+              </div>
+              <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 text-base">💵</div>
+            </div>
+            <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500 gap-2">
+              <span id="kpiConsumoMes" class="truncate">Consumo: —</span>
+              <span id="kpiTarifaKwh" class="font-semibold text-slate-700 shrink-0">—</span>
+            </div>
+          </div>
+
+          <div class="bg-gradient-to-br from-emerald-50 via-white to-white rounded-2xl border border-emerald-200 p-4 shadow-sm flex flex-col justify-between">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Ahorro Potencial Detectado</p>
+                <p id="kpiAhorroMesUsd" class="mt-1 text-2xl font-extrabold text-emerald-700 tracking-tight truncate">—</p>
+                <p id="kpiAhorroMesPen" class="mt-0.5 text-xs font-medium text-emerald-600 truncate">—</p>
+              </div>
+              <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 text-base">🌱</div>
+            </div>
+            <div class="mt-2.5 pt-2 border-t border-emerald-100 flex items-center justify-between text-[11px] gap-2">
+              <span id="kpiAhorroAnual" class="font-semibold text-emerald-800 truncate">Al año: —</span>
+              <span id="kpiAhorroPct" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold shrink-0">—</span>
+            </div>
+          </div>
+
+          <div class="bg-gradient-to-br from-rose-50/75 via-white to-white rounded-2xl border border-rose-200 p-4 shadow-sm flex flex-col justify-between">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-rose-700">Alertas Activas</p>
+                <p id="kpiAlertasTotal" class="mt-1 text-2xl font-extrabold text-slate-900 tracking-tight truncate">—</p>
+                <p id="kpiAlertasSub" class="mt-0.5 text-xs font-medium text-slate-500 truncate">—</p>
+              </div>
+              <div class="w-9 h-9 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 text-base">⚠️</div>
+            </div>
+            <div class="mt-2.5 pt-2 border-t border-rose-100 flex items-center gap-1.5 flex-wrap text-[11px]">
+              <span id="kpiBadgeRojo" class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-semibold">— rojos</span>
+              <span id="kpiBadgeAmarillo" class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">— amarillos</span>
+              <span id="kpiBadgeVerde" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">— verdes</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- SPACIOUS 3D UNIFILAR MAP (Full 65% Width + Clear Equipment Icons) -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 class="text-base font-extrabold text-slate-900">Mapa de Calor Unifilar 3D</h2>
+                <span id="topologySourceBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">—</span>
+              </div>
+              <p class="text-xs text-slate-500">❄️ Climatización · 💡 Iluminación · ⚡ Tableros · ⚙️ Motores/Bombas — Haz clic en un bloque para ver su detalle abajo.</p>
+            </div>
+
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button type="button" data-filter="todos" onclick="setStatusFilter('todos')"
+                class="filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition bg-slate-900 text-white border-slate-900">Todos</button>
+              <button type="button" data-filter="rojo" onclick="setStatusFilter('rojo')"
+                class="filter-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition bg-white text-rose-700 border-rose-200 hover:bg-rose-50">
+                <span class="w-2 h-2 rounded-full bg-rose-500"></span>Rojo
+              </button>
+              <button type="button" data-filter="amarillo" onclick="setStatusFilter('amarillo')"
+                class="filter-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition bg-white text-amber-800 border-amber-200 hover:bg-amber-50">
+                <span class="w-2 h-2 rounded-full bg-amber-400"></span>Amarillo
+              </button>
+              <button type="button" data-filter="verde" onclick="setStatusFilter('verde')"
+                class="filter-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>Verde
+              </button>
+              <button type="button" onclick="resetCamera3D('iso')"
+                class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700">Centrar</button>
+              <button type="button" onclick="resetCamera3D('top')"
+                class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700">Superior</button>
+            </div>
+          </div>
+
+          <!-- Clear Horizontal Color Legend Bar (Modo Gerente) -->
+          <div class="px-5 py-2 bg-slate-50/95 border-b border-slate-200 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-slate-700">
+            <div class="flex items-center gap-1.5">
+              <span aria-hidden="true">🔴</span>
+              <span><strong class="text-rose-700">Rojo:</strong> Alerta urgente (picos altos o fugas de dinero que requieren acción inmediata).</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span aria-hidden="true">🟡</span>
+              <span><strong class="text-amber-700">Amarillo:</strong> Atención (gasto elevado o consumo en horario caro que se puede optimizar).</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span aria-hidden="true">🟢</span>
+              <span><strong class="text-emerald-700">Verde:</strong> Consumo normal y eficiente (sin problemas detectados).</span>
+            </div>
+          </div>
+
+          <!-- Wide Controlled 3D Viewport (Responsive height for mobile & desktop) -->
+          <div class="relative w-full h-[280px] lg:h-[400px] bg-gradient-to-b from-slate-100 via-slate-50 to-blue-50/30 select-none overflow-hidden">
+            <div id="scene3dContainer" class="w-full h-full"></div>
+            <div id="hoverTooltip3D" class="pointer-events-none hidden fixed z-40 bg-slate-900/95 text-white px-3 py-2 rounded-xl shadow-xl text-xs max-w-[230px] border border-slate-700">
+              <p id="ttName" class="font-bold leading-tight"></p>
+              <p id="ttMetrics" class="text-slate-300 mt-0.5 text-[11px]"></p>
+            </div>
+            <div class="pointer-events-none absolute bottom-2.5 left-3 bg-white/90 backdrop-blur border border-slate-200 rounded-lg px-2.5 py-1 text-[10px] text-slate-600 shadow-sm flex items-center gap-2.5">
+              <span><b>Rotar:</b> Arrastrar</span>
+              <span><b>Zoom:</b> Rueda</span>
+              <span><b>Seleccionar:</b> Clic</span>
+            </div>
+          </div>
+
+          <!-- Quick Block Selector Strip with Clear Icons -->
+          <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-200">
+            <div id="quickBlocksStrip" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </section>
+
+        <!-- HORIZONTAL SELECTED AREA CARD (MOVED FROM RIGHT PANEL FOR CLEANER LAYOUT) -->
+        <section aria-label="Área seleccionada en el mapa" class="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Área Seleccionada en el Mapa</span>
+              <span id="detailStatusPill" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">—</span>
+            </div>
+            <span class="text-[11px] text-slate-400 font-medium">Haz clic en cualquier bloque del mapa 3D para cambiar de área</span>
+          </div>
+
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 items-center">
+            <!-- Block Identity -->
+            <div class="xl:col-span-4 flex items-center gap-3 min-w-0">
+              <div class="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
+                <span id="detailIconEmoji" class="text-2xl leading-none">⚡</span>
+              </div>
+              <div class="min-w-0">
+                <h3 id="detailTitle" class="text-sm sm:text-base font-extrabold text-slate-900 truncate">Selecciona un bloque</h3>
+                <p id="detailSubMeta" class="text-xs text-slate-500 truncate mt-0.5">—</p>
+              </div>
+            </div>
+
+            <!-- Actionable Savings Recommendation -->
+            <div class="xl:col-span-5">
+              <div id="detailRecBox" class="rounded-xl px-3.5 py-2.5 border text-xs leading-relaxed font-medium bg-emerald-50 border-emerald-200 text-emerald-900">
+                <span id="detailRecText">—</span>
+              </div>
+            </div>
+
+            <!-- Estimated Monthly Cost -->
+            <div class="xl:col-span-3 xl:text-right flex xl:flex-col items-baseline xl:items-end justify-between gap-2 rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Gasto estimado</span>
+              <div>
+                <p id="detailCostUsd" class="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">—</p>
+                <p id="detailCostPen" class="text-[11px] font-semibold text-slate-500">—</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SAVINGS PROJECTION & SIMULATOR ("¿Cuánto dinero puedes ahorrar?") -->
+        <section aria-label="Proyección de Reducción de Costos" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-200 bg-gradient-to-r from-emerald-50/75 via-white to-blue-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900">¿Cuánto dinero puedes ahorrar?</h2>
+              <p class="text-xs text-slate-500">Simula el impacto en tu factura al corregir fugas y horarios pico.</p>
+            </div>
+            <span id="savingsDirectBadge" class="inline-flex items-center text-[11px] font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 self-start sm:self-center">
+              Ahorro inmediato: —
+            </span>
+          </div>
+
+          <div class="p-5 space-y-5">
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-center">
+              <!-- 2-Bar Chart -->
+              <div class="xl:col-span-6 rounded-2xl border border-slate-200 bg-slate-50/50 p-4">
+                <div class="flex items-center justify-between gap-2 mb-2.5">
+                  <h3 class="text-xs sm:text-sm font-extrabold text-slate-900">Próximos 6 meses</h3>
+                  <span id="savingsSixMonthsPill" class="text-[11px] font-extrabold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">Ahorras —</span>
+                </div>
+                <div class="relative h-[215px] w-full">
+                  <canvas id="savingsBarChart"></canvas>
+                </div>
+              </div>
+
+              <!-- 1-Slider Simulator -->
+              <div class="xl:col-span-6 rounded-2xl border-2 border-emerald-200 bg-gradient-to-br from-emerald-50/70 via-white to-blue-50/40 p-5 flex flex-col justify-between space-y-4">
+                <div>
+                  <div class="flex items-center justify-between gap-3">
+                    <label for="savingsSlider" class="text-xs sm:text-sm font-bold text-slate-800">
+                      Si reducimos las fugas y horarios pico en un:
+                    </label>
+                    <span id="sliderPctBadge" class="text-xl font-extrabold text-emerald-700 bg-emerald-100 border border-emerald-200 px-3 py-0.5 rounded-xl shrink-0">15%</span>
+                  </div>
+                  <div class="mt-3.5">
+                    <input id="savingsSlider" type="range" min="10" max="30" step="1" value="15"
+                      oninput="updateSavingsSimulator()" class="zeia-slider w-full" aria-label="Porcentaje de reducción" />
+                    <div class="flex justify-between text-[11px] font-semibold text-slate-400 mt-1.5">
+                      <span>10%</span><span>20%</span><span>30%</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                  <div class="rounded-xl bg-white border border-emerald-200 p-3.5 shadow-sm">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Ahorro mensual</p>
+                    <p id="simMonthlyUsd" class="mt-1 text-xl sm:text-2xl font-extrabold text-emerald-700 tracking-tight">—</p>
+                    <p id="simMonthlyPen" class="text-[11px] font-semibold text-slate-500 mt-0.5">—</p>
+                  </div>
+                  <div class="rounded-xl bg-emerald-600 text-white p-3.5 shadow-sm">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-100">Ahorro anual</p>
+                    <p id="simAnnualUsd" class="mt-1 text-xl sm:text-2xl font-extrabold tracking-tight">—</p>
+                    <p id="simAnnualPen" class="text-[11px] font-semibold text-emerald-100 mt-0.5">—</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Compact Bills Evolution Chart (Month by Month from tarifa_actual.json) -->
+            <div class="rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                  <h3 class="text-xs sm:text-sm font-extrabold text-slate-900">Evolución de Boletas (Mes a Mes)</h3>
+                  <p id="billsHistorySubtitle" class="text-[11px] text-slate-500">Histórico consolidado de boletas PDF procesadas.</p>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button id="btnBillsUsd" type="button" onclick="setBillsChartMetric('usd')"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-600 text-white transition">Monto (USD)</button>
+                  <button id="btnBillsMwh" type="button" onclick="setBillsChartMetric('mwh')"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition">Consumo (MWh)</button>
+                </div>
+              </div>
+              <div class="relative h-[195px] w-full">
+                <canvas id="billsHistoryChart"></canvas>
+              </div>
+            </div>
+
+            <!-- Priority Optimization Actions -->
+            <div>
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2.5">Acciones prioritarias de optimización</h3>
+              <div id="easyStepsGrid" class="grid grid-cols-1 md:grid-cols-3 gap-3.5"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ================================================================= -->
+      <!-- 4. MODO TÉCNICO: DIAGRAMA UNIFILAR 2D INTERACTIVO + GRÁFICO & ANOMALÍAS -->
+      <!-- ================================================================= -->
+      <div id="engineerView" class="hidden space-y-5">
+
+        <!-- TOP: INTERACTIVE 2D SCHEMATIC UNIFILAR DIAGRAM (HTML + ORTHOGONAL SVG) -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-blue-100 text-blue-800">Esquemático 2D</span>
+                <h2 class="text-base font-extrabold text-slate-900">Diagrama Unifilar Eléctrico Interactivo</h2>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">Haz clic en cualquier tablero o carga para inspeccionar su curva horaria y anomalías técnicas abajo.</p>
+            </div>
+            <div id="techSummaryChips" class="flex items-center gap-2 text-[11px] font-bold"></div>
+          </div>
+
+          <!-- Clear Horizontal Color Legend Bar (Modo Técnico) -->
+          <div class="px-5 py-2 bg-slate-50/95 border-b border-slate-200 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-slate-700">
+            <div class="flex items-center gap-1.5">
+              <span aria-hidden="true">🔴</span>
+              <span><strong class="text-rose-700">Rojo:</strong> Alerta urgente (picos altos o fugas de dinero que requieren acción inmediata).</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span aria-hidden="true">🟡</span>
+              <span><strong class="text-amber-700">Amarillo:</strong> Atención (gasto elevado o consumo en horario caro que se puede optimizar).</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span aria-hidden="true">🟢</span>
+              <span><strong class="text-emerald-700">Verde:</strong> Consumo normal y eficiente (sin problemas detectados).</span>
+            </div>
+          </div>
+
+          <!-- 2D Schematic Canvas with Orthogonal Busbar SVG -->
+          <div class="p-4 sm:p-5 bg-slate-50/90 overflow-x-auto">
+            <div id="schematic2dCanvas" class="relative min-w-[700px]">
+              <svg id="schematic2dSvg" class="absolute inset-0 w-full h-full pointer-events-none z-0" aria-hidden="true"></svg>
+              <!-- Level 0: Suministro Principal -->
+              <div id="schLevel0" class="relative z-10 flex justify-center mb-10"></div>
+              <!-- Level 1 (Tableros) + Level 2 (Cargas) -->
+              <div id="schBranches" class="relative z-10 grid gap-4 items-start"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- BOTTOM: SELECTED TABLERO HOURLY CHART (Chart.js) + TECHNICAL ANOMALIES -->
+        <section class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+          <!-- Left 7/12: Single Clean Hourly Chart for Clicked Tablero/Carga -->
+          <div class="xl:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+            <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <h3 id="techChartTitle" class="text-sm sm:text-base font-extrabold text-slate-900 truncate">Consumo Horario — —</h3>
+                <p id="techChartMeta" class="text-[11px] text-slate-500 truncate mt-0.5">Selecciona un tablero o carga del diagrama 2D.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <select id="techMetricDropdown" onchange="renderTechSelectedChart()"
+                  class="text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <option value="consumo_kwh" selected>Consumo (kWh)</option>
+                  <option value="potencia_kw_max">Potencia Pico (kW)</option>
+                  <option value="factor_potencia">Factor de Potencia (cos φ)</option>
+                  <option value="voltaje_v">Voltaje (V)</option>
+                  <option value="corriente_a">Corriente (A)</option>
+                </select>
+                <select id="techDaysDropdown" onchange="loadTechSelectedSeries()"
+                  class="text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <option value="7" selected>7 días</option>
+                  <option value="14">14 días</option>
+                  <option value="30">30 días</option>
+                  <option value="">Todo</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="p-4 flex-1 flex flex-col justify-center">
+              <div id="chartLoadingState" class="hidden py-12 text-center text-xs text-slate-500">
+                <div class="inline-block w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-1.5"></div>
+                <p>Cargando serie horaria...</p>
+              </div>
+              <div id="chartWrapper" class="relative h-[300px] w-full">
+                <canvas id="telemetryChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right 5/12: Technical Anomalies List for Selected Tablero -->
+          <div class="xl:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+            <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Anomalías Técnicas del Tablero</h3>
+                <p id="techAnomSubtitle" class="text-[11px] text-slate-500 truncate mt-0.5">—</p>
+              </div>
+              <span id="techAnomCountPill" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 shrink-0">—</span>
+            </div>
+            <div id="techAnomList" class="p-4 space-y-2.5 overflow-y-auto max-h-[340px] flex-1 text-xs"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Footer -->
+      <footer class="pt-3 pb-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+        <span>ZEIA Energy AI · Gestión Energética Inteligente 100% Open-Source</span>
+        <div class="flex items-center gap-3">
+          <a href="/docs" target="_blank" class="hover:text-blue-600 font-medium">API Docs</a>
+          <a href="/mapa-calor" target="_blank" class="hover:text-blue-600 font-medium">/mapa-calor</a>
+          <a href="/diagnostico" target="_blank" class="hover:text-blue-600 font-medium">/diagnostico</a>
+        </div>
+      </footer>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- RIGHT COLUMN (35% ON PC, FULL SECTION BELOW DASHBOARD ON MOBILE)    -->
+    <!-- =================================================================== -->
+    <aside id="zeiaUnifiedPanel" aria-label="Panel Exclusivo Asistente ZEIA"
+      class="flex w-full lg:w-[35%] lg:h-full bg-white border-t-2 lg:border-t-0 lg:border-l border-slate-200 flex-col shrink-0 lg:min-h-0 pb-16 lg:pb-0">
+
+      <!-- DEDICATED ZEIA ASSISTANT (COMPACT HEADER + 130px 3D BOT + WIDE CHAT SCROLL) -->
+      <div class="flex-1 flex flex-col min-h-0">
+        <!-- Compact Assistant Control Header -->
+        <div class="px-4 py-2.5 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+              <h3 class="text-sm font-extrabold text-slate-900">Asistente ZEIA</h3>
+              <span id="chatRoleBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">Ejecutiva</span>
+            </div>
+            <p id="zeiaStatusSubtitle" class="text-[11px] text-slate-500 truncate">Voz neuronal natural · Listo para ayudarte</p>
+          </div>
+
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="btnVoiceToggle" type="button" onclick="toggleVoiceOutput()" title="Activar o silenciar voz humana"
+              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition">
+              <svg id="iconVoiceOn" class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zm4.54 3.46a5 5 0 010 7.07m2.83-9.9a9 9 0 010 12.73" />
+              </svg>
+              <svg id="iconVoiceOff" class="w-3.5 h-3.5 text-rose-500 hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zm6 4l4 6m0-6l-4 6" />
+              </svg>
+              <span id="voiceToggleLabel">Voz</span>
+            </button>
+            <button type="button" onclick="toggleGeminiKeyPanel()" title="Configurar clave opcional de Gemini (local)"
+              class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition" aria-label="Configuración de IA">
+              <span class="text-sm leading-none">⚙️</span>
+            </button>
+            <button type="button" onclick="clearChatHistory()" title="Limpiar conversación"
+              class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Optional Discreet Gemini API Key Settings Drawer (stored ONLY in localStorage) -->
+        <div id="geminiKeyPanel" class="hidden px-4 py-2.5 bg-slate-50 border-b border-slate-200 shrink-0">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="text-[11px] font-bold text-slate-700">Clave Gemini opcional (solo en este navegador)</span>
+            <button type="button" onclick="toggleGeminiKeyPanel(false)" class="text-[11px] text-slate-400 hover:text-slate-600">✕</button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input id="geminiApiKeyInput" type="password" autocomplete="off" placeholder="Pega tu GEMINI_API_KEY (opcional)..."
+              class="flex-1 min-w-0 text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <button type="button" onclick="saveLocalGeminiKey()"
+              class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition shrink-0">Guardar</button>
+            <button type="button" onclick="clearLocalGeminiKey()"
+              class="px-2 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-[11px] font-semibold transition shrink-0">Borrar</button>
+          </div>
+          <p id="geminiKeyStatus" class="text-[10px] text-slate-500 mt-1">Si se deja vacía, ZEIA usa la clave del servidor o su IA local gratuita.</p>
+        </div>
+
+        <!-- Dedicated 130px 3D ZEIA Robot Stage (moderate height for maximum chat room) -->
+        <div id="zeiaSidebarStageSlot" style="height: 130px;"
+          class="relative w-full shrink-0 bg-gradient-to-b from-emerald-50/70 via-white to-blue-50/50 border-b border-slate-200 overflow-hidden transition-shadow">
+          <div class="pointer-events-none absolute bottom-1 right-2.5 text-[10px] font-semibold text-slate-400/90 z-10">
+            ZEIA 3D · Interactivo
+          </div>
+        </div>
+
+        <!-- Audio Playing / Listening Bar -->
+        <div id="voiceStatusStrip" class="hidden px-4 py-1.5 bg-emerald-50 border-b border-emerald-200 text-[11px] font-semibold text-emerald-800 flex items-center justify-between shrink-0">
+          <span id="voiceStatusText" class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            Reproduciendo voz neuronal...
+          </span>
+          <button type="button" onclick="stopSpeaking()" class="underline text-emerald-700 hover:text-emerald-950 font-bold">Detener</button>
+        </div>
+
+        <!-- Wide Chat Messages Area with Dedicated Scroll (comfortable height on mobile & desktop) -->
+        <div id="chatMessages" class="flex-1 min-h-[280px] max-h-[420px] lg:min-h-0 lg:max-h-none overflow-y-auto px-4 py-3.5 space-y-3 bg-slate-50/60"></div>
+
+        <!-- Compact Contextual Quick Questions -->
+        <div class="px-4 py-2 bg-white border-t border-slate-100 shrink-0">
+          <p id="quickQuestionsLabel" class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Preguntas sugeridas</p>
+          <div id="dynamicQuickQuestions" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <!-- Input Bar (Microphone + Text + Send) -->
+        <form id="chatForm" onsubmit="handleChatSubmit(event)" class="px-4 py-3 bg-white border-t border-slate-200 flex items-center gap-2 shrink-0">
+          <button id="chatMicBtn" type="button" onclick="toggleMicrophone()" title="Hablar por micrófono (español)"
+            class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 flex items-center justify-center shrink-0 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4m-4 0h8" />
+            </svg>
+          </button>
+          <input id="chatInput" type="text" autocomplete="off" maxlength="1000"
+            placeholder="Pregunta sobre este tablero o tu factura..."
+            class="flex-1 min-w-0 text-xs sm:text-sm rounded-xl border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 focus:bg-white transition" />
+          <button id="chatSendBtn" type="submit" aria-label="Enviar pregunta"
+            class="w-9 h-9 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white flex items-center justify-center shrink-0 transition shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 5l7 7-7 7" />
+            </svg>
+          </button>
+        </form>
+      </div>
+    </aside>
+  </div>
+
+  <!-- FLOATING MOBILE BUTTON: SMOOTH SCROLL DIRECTLY TO ASISTENTE ZEIA (MOBILE ONLY) -->
+  <button id="mobileZeiaFab" type="button" onclick="scrollToZeiaMobile()" aria-label="Ir al Asistente ZEIA"
+    class="lg:hidden fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 px-4 py-3 rounded-full bg-gradient-to-r from-emerald-500 to-blue-600 hover:from-emerald-600 hover:to-blue-700 text-white text-xs font-extrabold shadow-xl shadow-emerald-600/30 active:scale-95 transition">
+    <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+    <span>Asistente ZEIA</span>
+    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+    </svg>
+  </button>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL: CARGAR NUEVA EMPRESA -->
+  <!-- ======================================================================= -->
+  <div id="uploadModal" class="fixed inset-0 hidden items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm z-50">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[92vh] overflow-y-auto">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-extrabold text-slate-900">Cargar Nueva Empresa</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Sube los archivos y ZEIA actualizará toda la plataforma automáticamente.</p>
+        </div>
+        <button type="button" onclick="closeUploadModal()"
+          class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">✕</button>
+      </div>
+
+      <form id="uploadForm" onsubmit="handleUploadSubmit(event)" class="p-6 space-y-4">
+        <div>
+          <label for="inputCsv" class="block text-xs font-bold text-slate-700 mb-1.5">1. Data de Sensores (1 o más CSV) <span class="text-rose-500">*</span></label>
+          <label for="inputCsv" class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border-2 border-dashed border-slate-300 hover:border-blue-400 hover:bg-blue-50/40 cursor-pointer transition">
+            <span id="labelCsvName" class="text-sm font-semibold text-slate-700 truncate">Seleccionar uno o más archivos .csv</span>
+            <span class="text-xs font-bold text-blue-600 shrink-0">Examinar</span>
+          </label>
+          <input id="inputCsv" name="data_csv" type="file" accept=".csv" multiple required class="hidden"
+            onchange="updateFileLabel('inputCsv', 'labelCsvName', 'Seleccionar uno o más archivos .csv', 'countCsvHint')" />
+          <p id="countCsvHint" class="text-[11px] text-slate-500 mt-1">Puedes seleccionar múltiples archivos CSV; ZEIA los unirá automáticamente.</p>
+        </div>
+
+        <div>
+          <label for="inputPdf" class="block text-xs font-bold text-slate-700 mb-1.5">2. Boletas de Luz (1 o más PDF) <span class="text-rose-500">*</span></label>
+          <label for="inputPdf" class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border-2 border-dashed border-slate-300 hover:border-emerald-400 hover:bg-emerald-50/40 cursor-pointer transition">
+            <span id="labelPdfName" class="text-sm font-semibold text-slate-700 truncate">Seleccionar una o más boletas .pdf</span>
+            <span class="text-xs font-bold text-emerald-600 shrink-0">Examinar</span>
+          </label>
+          <input id="inputPdf" name="boletas_pdf" type="file" accept=".pdf" multiple required class="hidden"
+            onchange="updateFileLabel('inputPdf', 'labelPdfName', 'Seleccionar una o más boletas .pdf', 'countPdfHint')" />
+          <p id="countPdfHint" class="text-[11px] text-slate-500 mt-1">Puedes subir varias boletas mensuales para calcular historial y tarifa promedio.</p>
+        </div>
+
+        <div>
+          <label for="inputPlano" class="block text-xs font-bold text-slate-700 mb-1.5">3. Plano Unifilar (DXF / PDF) <span class="text-rose-500">*</span></label>
+          <label for="inputPlano" class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border-2 border-dashed border-slate-300 hover:border-amber-400 hover:bg-amber-50/40 cursor-pointer transition">
+            <span id="labelPlanoName" class="text-sm font-semibold text-slate-700 truncate">Seleccionar plano .dxf o .pdf</span>
+            <span class="text-xs font-bold text-amber-700 shrink-0">Examinar</span>
+          </label>
+          <input id="inputPlano" name="plano_unifilar" type="file" accept=".dxf,.pdf,.dwg" required class="hidden"
+            onchange="updateFileLabel('inputPlano', 'labelPlanoName', 'Seleccionar plano .dxf o .pdf')" />
+        </div>
+
+        <div class="flex items-center justify-between gap-3 pt-1">
+          <label for="inputFx" class="text-xs font-semibold text-slate-600">Tipo de cambio (S/ por USD):</label>
+          <input id="inputFx" name="tipo_cambio_pen_usd" type="number" step="0.01" min="0.1" value="3.75"
+            class="w-24 text-right text-sm font-semibold rounded-lg border border-slate-300 px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+
+        <div id="uploadErrorBox" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs font-medium text-rose-700"></div>
+
+        <div id="uploadLoadingBox" class="hidden rounded-xl bg-blue-50 border border-blue-200 p-4">
+          <div class="flex items-center gap-3">
+            <div class="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin shrink-0"></div>
+            <div>
+              <p class="text-sm font-bold text-blue-900">Ejecutando análisis completo...</p>
+              <p class="text-xs text-blue-700 mt-0.5">Telemetría → Boleta → Anomalías ML → Mapa de Calor</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-2 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100">
+          <button type="button" id="restoreDemoBtn" onclick="handleRestoreDemo()"
+            class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 border border-transparent hover:border-emerald-200 transition disabled:opacity-50"
+            title="Volver a cargar la empresa de muestra original">
+            ↺ Restaurar Demo
+          </button>
+          <div class="flex items-center gap-2.5">
+            <button type="button" id="cancelUploadBtn" onclick="closeUploadModal()"
+              class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition">
+              Cancelar
+            </button>
+            <button type="submit" id="submitUploadBtn"
+              class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm transition disabled:opacity-50">
+              Analizar Empresa
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- APPLICATION LOGIC -->
+  <!-- ======================================================================= -->
+  <script>
+    const state = {
+      mode: 'gerente',           // 'gerente' | 'ingeniero'
+      statusFilter: 'todos',
+      diagnostico: null,
+      mapaCalor: null,
+      tarifa: null,
+      allSensorsSnapshot: null,
+      selectedBlockId: null,
+      selectedTechTarget: null,  // { tablero, sensor, title }
+      techSeriesPayload: null,
+      chartInstance: null,
+      savingsChartInstance: null,
+      billsChartInstance: null,
+      billsMetric: 'usd',
+      chatBusy: false,
+      chatHistory: [],
+      voiceEnabled: true,
+      isSpeaking: false,
+      isListening: false,
+      currentAudio: null,
+      currentAudioUrl: null,
+      recognition: null,
+    };
+
+    const STATUS_STYLES = {
+      rojo: {
+        label: 'Alerta urgente',
+        hex: 0xef4444, emissive: 0xb91c1c, cssColor: '#ef4444',
+        pill: 'bg-rose-100 text-rose-800 border border-rose-200',
+        dot: 'bg-rose-500',
+        recBox: 'bg-rose-50 border-rose-200 text-rose-900',
+      },
+      amarillo: {
+        label: 'Gasto elevado',
+        hex: 0xf59e0b, emissive: 0xb45309, cssColor: '#f59e0b',
+        pill: 'bg-amber-100 text-amber-900 border border-amber-200',
+        dot: 'bg-amber-400',
+        recBox: 'bg-amber-50 border-amber-200 text-amber-950',
+      },
+      verde: {
+        label: 'Normal',
+        hex: 0x10b981, emissive: 0x047857, cssColor: '#10b981',
+        pill: 'bg-emerald-100 text-emerald-800 border border-emerald-200',
+        dot: 'bg-emerald-500',
+        recBox: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+      }
+    };
+
+    // =========================================================================
+    // FORMATTERS & CLEAR EQUIPMENT ICON RESOLVER (❄️ 💡 ⚡ ⚙️)
+    // =========================================================================
+    function fmtUSD(v, decimals = 2) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return 'USD —';
+      return 'USD ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    }
+    function fmtPEN(v, decimals = 2) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return 'S/ —';
+      return 'S/ ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    }
+    function fmtNum(v, dec = 1) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
+      return Number(v).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    }
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function getEquipmentEmoji(blockOrText, categoria = '') {
+      const txt = `${typeof blockOrText === 'string' ? blockOrText : `${blockOrText?.nombre_amigable || ''} ${blockOrText?.nombre_tecnico || ''}`}`.toLowerCase();
+      const cat = String(categoria || blockOrText?.categoria || '').toLowerCase();
+
+      // Bombas / Motores / UMA -> ⚙️
+      if (cat === 'motor' || /(bomba|bahs|bahp|uma|motor|fuerza|compresor|ascensor|td-fe|ventil)/.test(txt)) {
+        return '⚙️';
+      }
+      // Climatización / HVAC / Chillers -> ❄️
+      if (cat === 'hvac' || /(hvac|climat|chiller|aire|enfriador|tf-aa|frio|refriger)/.test(txt)) {
+        return '❄️';
+      }
+      // Iluminación -> 💡
+      if (cat === 'iluminacion' || /(ilumin|alumbr|luz|led|td-a)/.test(txt)) {
+        return '💡';
+      }
+      // Tableros Generales / Suministro / Emergencia -> ⚡
+      return '⚡';
+    }
+
+    function showBanner(type, text) {
+      const el = document.getElementById('globalBanner');
+      const iconEl = document.getElementById('globalBannerIcon');
+      const textEl = document.getElementById('globalBannerText');
+      el.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-800', 'bg-rose-50', 'border-rose-200', 'text-rose-800', 'bg-amber-50', 'border-amber-200', 'text-amber-900');
+      if (type === 'success') { el.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-800'); iconEl.textContent = '✓'; }
+      else if (type === 'error') { el.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-800'); iconEl.textContent = '!'; }
+      else { el.classList.add('bg-amber-50', 'border-amber-200', 'text-amber-900'); iconEl.textContent = 'ℹ'; }
+      textEl.textContent = text;
+    }
+    function hideBanner() { document.getElementById('globalBanner').classList.add('hidden'); }
+
+    function scrollToZeiaMobile() {
+      const panel = document.getElementById('zeiaUnifiedPanel');
+      if (panel) {
+        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setTimeout(() => document.getElementById('chatInput')?.focus({ preventScroll: true }), 450);
+      }
+    }
+
+    function toggleMobilePanel(force = null) {
+      if (force !== false && window.innerWidth < 1024) {
+        scrollToZeiaMobile();
+      }
+    }
+
+    // =========================================================================
+    // DATA LOADING (STRICTLY RELATIVE ROUTES + CACHE: NO-STORE FOR PERSISTENCE)
+    // =========================================================================
+    async function loadDashboardData() {
+      try {
+        const [diagRes, mapaRes, tarifaRes] = await Promise.all([
+          fetch('/diagnostico', { cache: 'no-store' }),
+          fetch('/mapa-calor', { cache: 'no-store' }),
+          fetch('/tarifa', { cache: 'no-store' }).catch(() => null),
+        ]);
+        if (!diagRes.ok || !mapaRes.ok) {
+          showBanner('warning', 'Aún no hay datos procesados. Haz clic en "Cargar Nueva Empresa" para subir tus archivos CSV, boletas PDF y plano unifilar.');
+          return;
+        }
+
+        state.diagnostico = await diagRes.json();
+        state.mapaCalor = await mapaRes.json();
+        state.tarifa = (tarifaRes && tarifaRes.ok) ? await tarifaRes.json() : null;
+
+        const bloques = state.mapaCalor.bloques || [];
+        if (!state.selectedBlockId || !bloques.some(b => b.id === state.selectedBlockId)) {
+          const defaultBlock =
+            bloques.find(b => b.nivel === 1 && b.estado === 'rojo') ||
+            bloques.find(b => b.nivel === 1) ||
+            bloques[0];
+          state.selectedBlockId = defaultBlock ? defaultBlock.id : null;
+        }
+
+        renderHeaderAndKPIs();
+        renderQuickBlocksStrip();
+        build3DUnifilarScene();
+        if (state.selectedBlockId) selectBlockInUnifiedPanel(state.selectedBlockId, false);
+        updateSavingsSimulator();
+        renderBillsEvolutionChart();
+        renderEasySteps();
+        syncChatRoleAndWelcome();
+
+        if (state.mode === 'ingeniero') {
+          await loadTechMode2D();
+        }
+      } catch (err) {
+        showBanner('error', 'No se pudo cargar la información del servidor: ' + err.message);
+      }
+    }
+
+    function renderHeaderAndKPIs() {
+      const diag = state.diagnostico;
+      const mapa = state.mapaCalor;
+      if (!diag || !mapa) return;
+
+      const meta = diag.metadata || {};
+      const res = diag.resumen_ejecutivo || {};
+      const anom = diag.anomalias_detectadas?.resumen_conteos || {};
+      const sem = mapa.resumen_semaforo || {};
+      const mapMeta = mapa.metadata || {};
+
+      const empresa = meta.empresa || 'Empresa Cargada';
+      const suministro = meta.punto_suministro ? ` · Suministro ${meta.punto_suministro}` : '';
+      const tarifaPer = meta.tarifa_aplicada_periodo ? ` · Tarifa ${meta.tarifa_aplicada_periodo}` : '';
+      document.getElementById('headerCompanySubtitle').textContent = `${empresa}${suministro}${tarifaPer}`;
+
+      document.getElementById('kpiGastoUsd').textContent = fmtUSD(res.gasto_mensual_vigente_boleta_usd);
+      document.getElementById('kpiGastoPen').textContent = `${fmtPEN(res.gasto_mensual_vigente_boleta_pen)} al mes`;
+      document.getElementById('kpiConsumoMes').textContent = `Consumo: ${fmtNum(res.consumo_mensual_promedio_telemetria_kwh, 0)} kWh/mes`;
+      document.getElementById('kpiTarifaKwh').textContent = `${fmtUSD(res.costo_marginal_vigente_kwh_usd)}/kWh`;
+
+      document.getElementById('kpiAhorroMesUsd').textContent = `${fmtUSD(res.ahorro_mensual_estimado_usd)}/mes`;
+      document.getElementById('kpiAhorroMesPen').textContent = `${fmtPEN(res.ahorro_mensual_estimado_pen)} cada mes`;
+      document.getElementById('kpiAhorroAnual').textContent = `Al año: ${fmtUSD(res.ahorro_anual_estimado_usd)}`;
+      document.getElementById('kpiAhorroPct').textContent = `-${fmtNum(res.porcentaje_ahorro_sobre_factura_vigente, 2)}% recibo`;
+
+      const alertasBloques = (sem.rojo || 0) + (sem.amarillo || 0);
+      document.getElementById('kpiAlertasTotal').textContent = `${alertasBloques} zonas`;
+      document.getElementById('kpiAlertasSub').textContent =
+        `${fmtNum(anom.total_picos_en_hora_punta, 0)} picos hora punta · ${fmtNum(anom.total_horas_fantasma_nocturno, 0)} h madrugada`;
+      document.getElementById('kpiBadgeRojo').textContent = `${sem.rojo || 0} rojos`;
+      document.getElementById('kpiBadgeAmarillo').textContent = `${sem.amarillo || 0} amarillos`;
+      document.getElementById('kpiBadgeVerde').textContent = `${sem.verde || 0} verdes`;
+
+      document.getElementById('savingsDirectBadge').textContent =
+        `Ahorro inmediato: ${fmtUSD(res.ahorro_mensual_estimado_usd)}/mes`;
+
+      const sourceLabels = {
+        plano_dxf: 'Plano DXF',
+        plano_pdf: 'Plano PDF',
+        respaldo_jerarquia_sensores: 'Jerarquía sensores',
+      };
+      document.getElementById('topologySourceBadge').textContent =
+        sourceLabels[mapMeta.fuente_topologia] || 'Automático';
+    }
+
+    // =========================================================================
+    // UNIFIED RIGHT PANEL: COMPACT SELECTED BLOCK + DYNAMIC QUICK QUESTIONS
+    // =========================================================================
+    function renderQuickBlocksStrip() {
+      const strip = document.getElementById('quickBlocksStrip');
+      const bloques = state.mapaCalor?.bloques || [];
+      strip.innerHTML = bloques.map(b => {
+        const emoji = getEquipmentEmoji(b);
+        const st = STATUS_STYLES[b.estado] || STATUS_STYLES.verde;
+        const isSel = b.id === state.selectedBlockId;
+        const dimCls = state.statusFilter !== 'todos' && b.estado !== state.statusFilter && b.nivel > 0 ? 'opacity-35' : '';
+        return `
+          <button type="button" onclick="selectBlockInUnifiedPanel('${escapeHtml(b.id)}', true)"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${dimCls} ${
+              isSel ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'bg-white hover:bg-blue-50 text-slate-700 border-slate-200'
+            }">
+            <span>${emoji}</span>
+            <span>${escapeHtml(b.nombre_amigable)}</span>
+            <span class="w-1.5 h-1.5 rounded-full ${isSel ? 'bg-white' : st.dot}"></span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectBlockInUnifiedPanel(blockId, focusCamera = false) {
+      const bloque = (state.mapaCalor?.bloques || []).find(b => b.id === blockId);
+      if (!bloque) return;
+
+      state.selectedBlockId = blockId;
+      updateSelectionRing3D();
+      renderQuickBlocksStrip();
+
+      if (focusCamera) {
+        const pos = threeCtx.blockPosMap[blockId];
+        if (pos && threeCtx.controls) {
+          threeCtx.controls.target.set(pos.x * 0.4, 1.2, pos.z * 0.4);
+          threeCtx.controls.update();
+        }
+      }
+
+      const st = STATUS_STYLES[bloque.estado] || STATUS_STYLES.verde;
+      const emoji = getEquipmentEmoji(bloque);
+
+      document.getElementById('detailIconEmoji').textContent = emoji;
+      document.getElementById('detailTitle').textContent = bloque.nombre_amigable;
+      document.getElementById('detailSubMeta').textContent =
+        `${fmtNum(bloque.consumo_mensual_kwh, 0)} kWh/mes · ${fmtNum(bloque.participacion_pct, 1)}% del consumo`;
+      document.getElementById('detailCostUsd').textContent = `${fmtUSD(bloque.costo_estimado_usd)}/mes`;
+      document.getElementById('detailCostPen').textContent = fmtPEN(bloque.costo_estimado_pen);
+
+      const pill = document.getElementById('detailStatusPill');
+      pill.className = `inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${st.pill}`;
+      pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${st.dot}"></span>${st.label}`;
+
+      const recBox = document.getElementById('detailRecBox');
+      recBox.className = `rounded-lg px-2.5 py-2 border text-[11px] leading-snug font-medium ${st.recBox}`;
+      document.getElementById('detailRecText').textContent = bloque.recomendacion || '';
+
+      // Automatically update Quick Questions for this selected block!
+      renderContextualQuickQuestions(bloque);
+    }
+
+    function renderContextualQuickQuestions(bloque) {
+      const container = document.getElementById('dynamicQuickQuestions');
+      const labelEl = document.getElementById('quickQuestionsLabel');
+      if (!container) return;
+
+      let questions = [];
+      if (!bloque || bloque.nivel === 0) {
+        labelEl.textContent = 'Preguntas rápidas';
+        questions = [
+          { text: '¿Dónde estamos gastando más dinero?', cls: 'bg-blue-50 hover:bg-blue-100 text-blue-800 border-blue-100' },
+          { text: '¿Qué anomalías se detectaron?', cls: 'bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-100' },
+          { text: '¿Cómo reduzco el recibo este mes?', cls: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-100' },
+        ];
+      } else {
+        const name = bloque.nombre_amigable;
+        const shortName = name.length > 26 ? name.slice(0, 25) + '…' : name;
+        labelEl.textContent = `Preguntas sobre ${shortName}`;
+
+        const alertsJoined = (bloque.alertas_resumen || []).join(' ').toLowerCase();
+        let q2 = `¿Cómo bajo el gasto de ${name}?`;
+        if (alertsJoined.includes('punta') || alertsJoined.includes('pico')) {
+          q2 = `¿Cómo bajo el pico en hora punta de ${name}?`;
+        } else if (alertsJoined.includes('nocturn') || alertsJoined.includes('madrugada')) {
+          q2 = `¿Hay consumo nocturno en ${name}?`;
+        } else if (alertsJoined.includes('factor') || alertsJoined.includes('reactiva')) {
+          q2 = `¿Por qué genera multa por reactiva ${name}?`;
+        }
+
+        questions = [
+          {
+            text: bloque.estado === 'verde' ? `¿Cómo está operando ${name}?` : `¿Por qué gasta tanto ${name}?`,
+            cls: 'bg-blue-50 hover:bg-blue-100 text-blue-800 border-blue-100',
+          },
+          {
+            text: q2,
+            cls: 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-100',
+          },
+          {
+            text: '¿Cómo reduzco el recibo este mes?',
+            cls: 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-100',
+          },
+        ];
+      }
+
+      container.innerHTML = questions.map(q => `
+        <button type="button" onclick="askQuickQuestion('${escapeHtml(q.text).replace(/'/g, '&#39;')}')"
+          class="text-left text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border transition ${q.cls}">
+          ${escapeHtml(q.text)}
+        </button>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 2. THREE.JS 3D MAP WITH CLEAR VISUAL EQUIPMENT ICONS (❄️ 💡 ⚡ ⚙️)
+    // =========================================================================
+    const threeCtx = {
+      initialized: false, scene: null, camera: null, renderer: null, controls: null,
+      raycaster: null, pointer: null, contentGroup: null, interactiveMeshes: [],
+      blockPosMap: {}, pulseParticles: [], redBeacons: [], selectionRing: null,
+      hoveredBlockId: null, pointerDownPos: { x: 0, y: 0 }, clock: null,
+      defaultTarget: null, defaultCamPos: null,
+    };
+
+    function initThreeEngine() {
+      if (threeCtx.initialized) return;
+      const container = document.getElementById('scene3dContainer');
+      if (!container || typeof THREE === 'undefined') return;
+      const width = container.clientWidth || 780;
+      const height = container.clientHeight || 400;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xf1f5f9);
+      scene.fog = new THREE.Fog(0xf1f5f9, 44, 92);
+
+      const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 160);
+      camera.position.set(0, 17, 23);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(width, height);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.innerHTML = '';
+      container.appendChild(renderer.domElement);
+
+      scene.add(new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.92));
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+      dirLight.position.set(12, 26, 14);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      dirLight.shadow.camera.left = -22; dirLight.shadow.camera.right = 22;
+      dirLight.shadow.camera.top = 22; dirLight.shadow.camera.bottom = -22;
+      scene.add(dirLight);
+
+      let controls = null;
+      if (THREE.OrbitControls) {
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+        controls.maxPolarAngle = Math.PI / 2.1;
+        controls.minDistance = 10;
+        controls.maxDistance = 52;
+      }
+
+      const platformGeo = new THREE.BoxGeometry(27, 0.6, 18.5);
+      const platform = new THREE.Mesh(platformGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.05 }));
+      platform.position.set(0, -0.3, 0.8);
+      platform.receiveShadow = true;
+      scene.add(platform);
+
+      const trimLine = new THREE.LineSegments(
+        new THREE.EdgesGeometry(platformGeo),
+        new THREE.LineBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.28 })
+      );
+      trimLine.position.copy(platform.position);
+      scene.add(trimLine);
+
+      const grid = new THREE.GridHelper(25, 25, 0xcbd5e1, 0xe2e8f0);
+      grid.position.set(0, 0.01, 0.8);
+      scene.add(grid);
+
+      const selRing = new THREE.Mesh(
+        new THREE.RingGeometry(1.18, 1.52, 32),
+        new THREE.MeshBasicMaterial({ color: 0x2563eb, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+      );
+      selRing.rotation.x = -Math.PI / 2;
+      selRing.position.y = 0.06;
+      selRing.visible = false;
+      scene.add(selRing);
+
+      const contentGroup = new THREE.Group();
+      scene.add(contentGroup);
+
+      Object.assign(threeCtx, {
+        scene, camera, renderer, controls, contentGroup, selectionRing: selRing,
+        raycaster: new THREE.Raycaster(), pointer: new THREE.Vector2(), clock: new THREE.Clock(),
+        defaultTarget: new THREE.Vector3(0, 1.2, 0.8), defaultCamPos: new THREE.Vector3(0, 17, 23),
+        initialized: true,
+      });
+
+      const dom = renderer.domElement;
+      dom.addEventListener('pointerdown', e => { threeCtx.pointerDownPos = { x: e.clientX, y: e.clientY }; });
+      dom.addEventListener('pointermove', on3DPointerMove);
+      dom.addEventListener('pointerup', on3DPointerUp);
+      dom.addEventListener('pointerleave', () => {
+        threeCtx.hoveredBlockId = null;
+        document.getElementById('hoverTooltip3D').classList.add('hidden');
+        dom.style.cursor = 'grab';
+      });
+      window.addEventListener('resize', resize3DRenderer);
+      if (typeof ResizeObserver !== 'undefined') {
+        threeCtx.resizeObserver = new ResizeObserver(() => resize3DRenderer());
+        threeCtx.resizeObserver.observe(container);
+      }
+      animate3D();
+    }
+
+    function resize3DRenderer() {
+      if (!threeCtx.initialized) return;
+      const c = document.getElementById('scene3dContainer');
+      if (!c || c.clientWidth === 0 || c.clientHeight === 0) return;
+      threeCtx.camera.aspect = c.clientWidth / c.clientHeight;
+      threeCtx.camera.updateProjectionMatrix();
+      threeCtx.renderer.setSize(c.clientWidth, c.clientHeight);
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+    }
+
+    // Crisp Floating Label with Clear Equipment Icon (❄️ 💡 ⚡ ⚙️)
+    function createIconLabelSprite(emoji, title, costTxt, status, compact = false) {
+      const canvas = document.createElement('canvas');
+      const st = STATUS_STYLES[status] || STATUS_STYLES.verde;
+
+      if (compact) {
+        // Compact circular/pill icon badge for Level 2 subloads
+        canvas.width = 256;
+        canvas.height = 84;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+        roundRect(ctx, 8, 8, 240, 68, 34); ctx.fill();
+        ctx.lineWidth = 4; ctx.strokeStyle = st.cssColor;
+        roundRect(ctx, 8, 8, 240, 68, 34); ctx.stroke();
+
+        ctx.font = '34px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+        ctx.fillText(emoji, 24, 54);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 21px Inter, Arial, sans-serif';
+        const shortT = title.length > 14 ? title.slice(0, 13) + '…' : title;
+        ctx.fillText(shortT, 72, 49);
+
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthTest: false }));
+        sprite.scale.set(2.35, 0.77, 1);
+        sprite.renderOrder = 9;
+        return sprite;
+      }
+
+      // Full executive badge with big clear icon for Level 0 & Level 1
+      canvas.width = 480;
+      canvas.height = 124;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      roundRect(ctx, 10, 10, 460, 104, 24); ctx.fill();
+      ctx.lineWidth = 5; ctx.strokeStyle = st.cssColor;
+      roundRect(ctx, 10, 10, 460, 104, 24); ctx.stroke();
+
+      // Soft icon circle backdrop
+      ctx.beginPath();
+      ctx.arc(62, 62, 34, 0, Math.PI * 2);
+      ctx.fillStyle = st.cssColor + '22';
+      ctx.fill();
+
+      // Crisp Equipment Emoji Icon
+      ctx.font = '38px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(emoji, 62, 64);
+
+      // Text
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 25px Inter, Arial, sans-serif';
+      const t = title.length > 22 ? title.slice(0, 21) + '…' : title;
+      ctx.fillText(t, 108, 54);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = '700 21px Inter, Arial, sans-serif';
+      ctx.fillText(costTxt, 108, 89);
+
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthTest: false }));
+      sprite.scale.set(3.85, 1.0, 1);
+      sprite.renderOrder = 10;
+      return sprite;
+    }
+
+    function build3DUnifilarScene() {
+      initThreeEngine();
+      if (!threeCtx.initialized || !state.mapaCalor) return;
+      while (threeCtx.contentGroup.children.length > 0) {
+        const obj = threeCtx.contentGroup.children.pop();
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) { if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose()); else obj.material.dispose(); }
+      }
+      threeCtx.interactiveMeshes = []; threeCtx.blockPosMap = {}; threeCtx.pulseParticles = []; threeCtx.redBeacons = [];
+
+      const bloques = state.mapaCalor.bloques || [];
+      const conexiones = state.mapaCalor.conexiones || [];
+      const byId = Object.fromEntries(bloques.map(b => [b.id, b]));
+      const root = bloques.find(b => b.nivel === 0);
+      const level1 = bloques.filter(b => b.nivel === 1);
+      const childrenOf = {};
+      conexiones.forEach(c => { if (!childrenOf[c.origen]) childrenOf[c.origen] = []; if (byId[c.destino]) childrenOf[c.origen].push(byId[c.destino]); });
+
+      const coords = {};
+      if (root) coords[root.id] = { x: 0, z: -5.6 };
+      const l1Count = Math.max(level1.length, 1);
+      const l1Span = Math.min(19.5, (l1Count - 1) * 6.0);
+      level1.forEach((area, i) => {
+        const x = l1Count === 1 ? 0 : (-l1Span / 2) + (i * (l1Span / (l1Count - 1)));
+        coords[area.id] = { x, z: -0.4 };
+        const kids = childrenOf[area.id] || [];
+        if (kids.length > 0) {
+          const perRow = kids.length <= 2 ? kids.length : 2;
+          kids.forEach((kid, kIdx) => {
+            const row = Math.floor(kIdx / perRow), col = kIdx % perRow;
+            const colsInRow = Math.min(perRow, kids.length - row * perRow);
+            coords[kid.id] = { x: x + (col - (colsInRow - 1) / 2) * 2.5, z: 3.6 + row * 2.55 };
+          });
+        }
+      });
+
+      const maxKwh = Math.max(1, ...bloques.filter(b => b.nivel > 0).map(b => Number(b.consumo_mensual_kwh || 0)));
+
+      bloques.forEach(b => {
+        const pos = coords[b.id] || { x: 0, z: 0 };
+        const st = STATUS_STYLES[b.estado] || STATUS_STYLES.verde;
+        const emoji = getEquipmentEmoji(b);
+        const isRoot = b.nivel === 0, isL1 = b.nivel === 1;
+        const dimmed = state.statusFilter !== 'todos' && b.estado !== state.statusFilter && b.nivel > 0;
+        const r = Math.sqrt(Math.max(0, Number(b.consumo_mensual_kwh || 0)) / maxKwh);
+        const h = isRoot ? 3.5 : ((isL1 ? 1.4 : 0.85) + r * (isL1 ? 2.5 : 1.9));
+        const w = isRoot ? 2.4 : (isL1 ? 1.85 : 1.28);
+        const d = isRoot ? 1.9 : (isL1 ? 1.55 : 1.18);
+
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, 0.12, d + 0.25), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65 }));
+        pad.position.set(pos.x, 0.06, pos.z); pad.receiveShadow = true;
+        threeCtx.contentGroup.add(pad);
+
+        const boxGeo = new THREE.BoxGeometry(w, h, d);
+        const boxMat = new THREE.MeshStandardMaterial({
+          color: st.hex, emissive: st.emissive, emissiveIntensity: b.estado === 'rojo' ? 0.34 : 0.18,
+          roughness: 0.28, metalness: 0.16, transparent: dimmed, opacity: dimmed ? 0.2 : 0.96,
+        });
+        const mesh = new THREE.Mesh(boxGeo, boxMat);
+        mesh.position.set(pos.x, 0.12 + h / 2, pos.z);
+        mesh.castShadow = !dimmed; mesh.receiveShadow = true;
+        mesh.userData = { blockId: b.id, baseEmissive: boxMat.emissiveIntensity };
+        threeCtx.contentGroup.add(mesh);
+
+        const wire = new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: dimmed ? 0.08 : 0.45 }));
+        wire.position.copy(mesh.position); threeCtx.contentGroup.add(wire);
+
+        if (b.estado === 'rojo' && !dimmed) {
+          const beacon = new THREE.Mesh(new THREE.TorusGeometry(w * 0.5, 0.055, 10, 28), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85 }));
+          beacon.rotation.x = Math.PI / 2;
+          beacon.position.set(pos.x, 0.18 + h + 0.26, pos.z);
+          beacon.userData = { baseY: beacon.position.y };
+          threeCtx.contentGroup.add(beacon); threeCtx.redBeacons.push(beacon);
+        }
+
+        // Clear Equipment Icon Labels on EVERY block (full badge on L0/L1, compact icon pill on L2)
+        if (!dimmed) {
+          const sprite = createIconLabelSprite(emoji, b.nombre_amigable, `${fmtUSD(b.costo_estimado_usd)}/mes`, b.estado, b.nivel === 2);
+          sprite.position.set(pos.x, 0.18 + h + (isRoot ? 1.1 : (isL1 ? 0.9 : 0.62)), pos.z);
+          threeCtx.contentGroup.add(sprite);
+        }
+
+        threeCtx.interactiveMeshes.push(mesh);
+        threeCtx.blockPosMap[b.id] = new THREE.Vector3(pos.x, 0.2, pos.z);
+      });
+
+      conexiones.forEach((edge, idx) => {
+        const p1 = threeCtx.blockPosMap[edge.origen], p2 = threeCtx.blockPosMap[edge.destino];
+        if (!p1 || !p2) return;
+        const st = STATUS_STYLES[edge.estado] || STATUS_STYLES.verde;
+        const dimmed = state.statusFilter !== 'todos' && edge.estado !== state.statusFilter;
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(p1.x, 0.18, p1.z),
+          new THREE.Vector3((p1.x + p2.x) / 2, 0.26, p1.z + (p2.z - p1.z) * 0.55),
+          new THREE.Vector3(p2.x, 0.18, p2.z),
+        ]);
+        threeCtx.contentGroup.add(new THREE.Mesh(
+          new THREE.TubeGeometry(curve, 20, 0.065, 8, false),
+          new THREE.MeshBasicMaterial({ color: st.hex, transparent: true, opacity: dimmed ? 0.14 : 0.85 })
+        ));
+        if (!dimmed) {
+          const orb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+          threeCtx.contentGroup.add(orb);
+          threeCtx.pulseParticles.push({ mesh: orb, curve, t: (idx * 0.17) % 1, speed: 0.24 + (edge.estado === 'rojo' ? 0.14 : 0.04) });
+        }
+      });
+
+      fitCameraToScene();
+      updateSelectionRing3D();
+    }
+
+    function fitCameraToScene() {
+      if (!threeCtx.initialized || !threeCtx.contentGroup) return;
+      const box = new THREE.Box3().setFromObject(threeCtx.contentGroup);
+      if (box.isEmpty()) return;
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.z, size.y * 2);
+      const fovRad = threeCtx.camera.fov * (Math.PI / 180);
+      const dist = Math.max(18.5, (maxDim / (2 * Math.tan(fovRad / 2))) * 1.1);
+
+      threeCtx.defaultTarget = new THREE.Vector3(center.x, 1.1, center.z);
+      threeCtx.defaultCamPos = new THREE.Vector3(center.x, dist * 0.62, center.z + dist * 0.88);
+      threeCtx.camera.position.copy(threeCtx.defaultCamPos);
+      if (threeCtx.controls) { threeCtx.controls.target.copy(threeCtx.defaultTarget); threeCtx.controls.update(); }
+    }
+
+    function resetCamera3D(preset = 'iso') {
+      if (!threeCtx.initialized) return;
+      const t = threeCtx.defaultTarget || new THREE.Vector3(0, 1.1, 0.8);
+      if (preset === 'top') threeCtx.camera.position.set(t.x, 29, t.z + 2.5);
+      else threeCtx.camera.position.copy(threeCtx.defaultCamPos || new THREE.Vector3(0, 17, 23));
+      if (threeCtx.controls) { threeCtx.controls.target.copy(t); threeCtx.controls.update(); }
+    }
+
+    function updateSelectionRing3D() {
+      if (!threeCtx.selectionRing) return;
+      const pos = state.selectedBlockId ? threeCtx.blockPosMap[state.selectedBlockId] : null;
+      if (pos) { threeCtx.selectionRing.position.set(pos.x, 0.14, pos.z); threeCtx.selectionRing.visible = true; }
+      else threeCtx.selectionRing.visible = false;
+    }
+
+    function getIntersectedBlock(clientX, clientY) {
+      if (!threeCtx.initialized) return null;
+      const rect = threeCtx.renderer.domElement.getBoundingClientRect();
+      threeCtx.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      threeCtx.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      threeCtx.raycaster.setFromCamera(threeCtx.pointer, threeCtx.camera);
+      const hits = threeCtx.raycaster.intersectObjects(threeCtx.interactiveMeshes, false);
+      return hits.length > 0 ? hits[0].object : null;
+    }
+
+    function on3DPointerMove(e) {
+      const hit = getIntersectedBlock(e.clientX, e.clientY);
+      const dom = threeCtx.renderer.domElement;
+      const tt = document.getElementById('hoverTooltip3D');
+      if (hit && hit.userData.blockId) {
+        dom.style.cursor = 'pointer';
+        threeCtx.hoveredBlockId = hit.userData.blockId;
+        const b = (state.mapaCalor?.bloques || []).find(x => x.id === hit.userData.blockId);
+        if (b) {
+          document.getElementById('ttName').textContent = `${getEquipmentEmoji(b)} ${b.nombre_amigable}`;
+          document.getElementById('ttMetrics').textContent = `${fmtUSD(b.costo_estimado_usd)}/mes · ${fmtNum(b.consumo_mensual_kwh, 0)} kWh`;
+          tt.style.left = Math.min(window.innerWidth - 240, e.clientX + 14) + 'px';
+          tt.style.top = Math.max(12, e.clientY - 14) + 'px';
+          tt.classList.remove('hidden');
+        }
+      } else {
+        dom.style.cursor = 'grab';
+        threeCtx.hoveredBlockId = null;
+        tt.classList.add('hidden');
+      }
+    }
+
+    function on3DPointerUp(e) {
+      if (Math.abs(e.clientX - threeCtx.pointerDownPos.x) > 6 || Math.abs(e.clientY - threeCtx.pointerDownPos.y) > 6) return;
+      const hit = getIntersectedBlock(e.clientX, e.clientY);
+      if (hit && hit.userData.blockId) selectBlockInUnifiedPanel(hit.userData.blockId, false);
+    }
+
+    function animate3D() {
+      requestAnimationFrame(animate3D);
+      if (!threeCtx.initialized) return;
+      const dt = Math.min(threeCtx.clock.getDelta(), 0.05);
+      const elapsed = threeCtx.clock.elapsedTime;
+      if (threeCtx.controls) threeCtx.controls.update();
+      threeCtx.pulseParticles.forEach(p => { p.t = (p.t + dt * p.speed) % 1; p.mesh.position.copy(p.curve.getPointAt(p.t)); });
+      threeCtx.redBeacons.forEach((b, i) => {
+        const s = 1 + Math.sin(elapsed * 3.2 + i) * 0.1;
+        b.scale.set(s, s, 1);
+        b.position.y = b.userData.baseY + Math.sin(elapsed * 2.4 + i) * 0.09;
+      });
+      threeCtx.interactiveMeshes.forEach(m => {
+        const id = m.userData.blockId;
+        const target = id === state.selectedBlockId ? 0.6 : (id === threeCtx.hoveredBlockId ? 0.5 : m.userData.baseEmissive);
+        m.material.emissiveIntensity += (target - m.material.emissiveIntensity) * 0.16;
+      });
+      threeCtx.renderer.render(threeCtx.scene, threeCtx.camera);
+    }
+
+    function setStatusFilter(filter) {
+      state.statusFilter = filter;
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        const active = btn.dataset.filter === filter;
+        btn.classList.toggle('ring-2', active); btn.classList.toggle('ring-offset-1', active); btn.classList.toggle('ring-blue-500', active);
+      });
+      renderQuickBlocksStrip();
+      build3DUnifilarScene();
+    }
+
+    // =========================================================================
+    // SAVINGS SIMULATOR + 2-BAR CHART + 3 EASY STEPS
+    // =========================================================================
+    function updateSavingsSimulator() {
+      const diag = state.diagnostico;
+      if (!diag) return;
+      const res = diag.resumen_ejecutivo || {};
+      const fx = Number(diag.metadata?.tipo_cambio_pen_usd || 3.75);
+      const gastoMensualUsd = Number(res.gasto_mensual_vigente_boleta_usd || 0);
+      const pct = Number(document.getElementById('savingsSlider').value || 15);
+
+      document.getElementById('sliderPctBadge').textContent = `${pct}%`;
+
+      const ahorroMensualUsd = gastoMensualUsd * (pct / 100.0);
+      const ahorroAnualUsd = ahorroMensualUsd * 12.0;
+      const gasto6mSinMejoras = gastoMensualUsd * 6.0;
+      const gasto6mConZeia = Math.max(0, (gastoMensualUsd - ahorroMensualUsd) * 6.0);
+
+      document.getElementById('simMonthlyUsd').textContent = `${fmtUSD(ahorroMensualUsd, 0)}/mes`;
+      document.getElementById('simMonthlyPen').textContent = `${fmtPEN(ahorroMensualUsd * fx, 0)} cada mes`;
+      document.getElementById('simAnnualUsd').textContent = `${fmtUSD(ahorroAnualUsd, 0)}/año`;
+      document.getElementById('simAnnualPen').textContent = `${fmtPEN(ahorroAnualUsd * fx, 0)} al año`;
+      document.getElementById('savingsSixMonthsPill').textContent = `Ahorras ${fmtUSD(gasto6mSinMejoras - gasto6mConZeia, 0)} en 6 meses`;
+
+      renderSavingsBarChart(gasto6mSinMejoras, gasto6mConZeia, fx);
+    }
+
+    function renderSavingsBarChart(sinMejorasUsd, conZeiaUsd, fx) {
+      const ctx = document.getElementById('savingsBarChart').getContext('2d');
+      const dataValues = [Math.round(sinMejorasUsd), Math.round(conZeiaUsd)];
+      if (state.savingsChartInstance) {
+        state.savingsChartInstance.data.datasets[0].data = dataValues;
+        state.savingsChartInstance.update('none');
+        return;
+      }
+      state.savingsChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['Si sigues igual\n(6 meses)', 'Aplicando mejoras\nZEIA'],
+          datasets: [{
+            data: dataValues,
+            backgroundColor: ['#ef4444', '#10b981'],
+            hoverBackgroundColor: ['#dc2626', '#059669'],
+            borderRadius: 12,
+            barThickness: 56,
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: 'rgba(15, 23, 42, 0.94)', padding: 10,
+              callbacks: { label: (c) => ` ${fmtUSD(c.raw, 0)} (${fmtPEN(Number(c.raw) * fx, 0)})` }
+            }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 11, weight: 'bold', family: 'Inter' }, color: '#334155' } },
+            y: { beginAtZero: true, grid: { color: '#e2e8f0' }, ticks: { font: { size: 10 }, color: '#64748b', callback: (val) => 'USD ' + Number(val).toLocaleString('en-US') } }
+          }
+        }
+      });
+    }
+
+    function renderEasySteps() {
+      const grid = document.getElementById('easyStepsGrid');
+      const recs = state.diagnostico?.recomendaciones_accionables || [];
+      const bloques = state.mapaCalor?.bloques || [];
+      const topRedArea = bloques.find(b => b.nivel === 1 && b.estado === 'rojo')?.nombre_amigable
+        || bloques.find(b => b.nivel === 1)?.nombre_amigable || 'tu área principal';
+
+      const cards = [];
+      for (const r of recs) {
+        if (cards.length >= 3) break;
+        const cat = String(r.categoria || '').toLowerCase();
+        const ahorro = r.ahorro_mensual_estimado_usd;
+        if (cat.includes('reactiva')) {
+          cards.push({ icon: '⚡', color: 'bg-blue-50 border-blue-200 text-blue-900', badge: ahorro ? `~${fmtUSD(ahorro, 0)}/mes` : 'Sin multas', title: 'Quita las multas del recibo', sentence: 'Calibra el equipo compensador en tu tablero principal para eliminar recargos.' });
+        } else if (cat.includes('fantasma') || cat.includes('nocturn')) {
+          cards.push({ icon: '🌙', color: 'bg-amber-50 border-amber-200 text-amber-950', badge: ahorro ? `~${fmtUSD(ahorro, 0)}/mes` : 'Menos fugas', title: 'Apaga luces y equipos de noche', sentence: 'Usa temporizadores para cortar el gasto olvidado entre medianoche y las 6 a. m.' });
+        } else if (cat.includes('punta') || cat.includes('demanda')) {
+          cards.push({ icon: '⏰', color: 'bg-rose-50 border-rose-200 text-rose-950', badge: ahorro ? `~${fmtUSD(ahorro, 0)}/mes` : 'Horario caro', title: `Turna ${topRedArea} de 6 a 11 p. m.`, sentence: 'Evita prender todos los equipos grandes al mismo tiempo en la hora más cara.' });
+        }
+      }
+      if (!cards.length) {
+        cards.push({ icon: '✅', color: 'bg-emerald-50 border-emerald-200 text-emerald-900', badge: 'Buen control', title: 'Mantén tus horarios ordenados', sentence: 'Revisa mensualmente los bloques amarillos para evitar nuevas fugas.' });
+      }
+      grid.innerHTML = cards.slice(0, 3).map((c, i) => `
+        <div class="rounded-2xl border p-3.5 ${c.color} flex flex-col justify-between gap-2">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="text-base leading-none">${c.icon}</span>
+              <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-white/90 border border-black/10">${escapeHtml(c.badge)}</span>
+            </div>
+            <h4 class="text-xs sm:text-sm font-extrabold leading-snug">${i + 1}. ${escapeHtml(c.title)}</h4>
+          </div>
+          <p class="text-[11px] leading-relaxed opacity-90">${escapeHtml(c.sentence)}</p>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // EVOLUCIÓN DE BOLETAS (MES A MES) + EXPORTAR REPORTE EJECUTIVO PDF
+    // =========================================================================
+    function setBillsChartMetric(metric) {
+      state.billsMetric = metric;
+      const btnUsd = document.getElementById('btnBillsUsd');
+      const btnMwh = document.getElementById('btnBillsMwh');
+      if (btnUsd && btnMwh) {
+        if (metric === 'usd') {
+          btnUsd.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-blue-600 text-white transition';
+          btnMwh.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition';
+        } else {
+          btnMwh.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-600 text-white transition';
+          btnUsd.className = 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition';
+        }
+      }
+      renderBillsEvolutionChart();
+    }
+
+    function renderBillsEvolutionChart() {
+      const canvas = document.getElementById('billsHistoryChart');
+      const subEl = document.getElementById('billsHistorySubtitle');
+      if (!canvas) return;
+
+      const rawHist = state.tarifa?.historico_recibos || [];
+      const hist = rawHist.filter(b =>
+        Number(b.total_consolidado_estimado_usd || 0) > 0 || Number(b.energia_activa_brg_mwh || 0) > 0
+      );
+      if (!hist.length) {
+        if (subEl) subEl.textContent = 'Sube 1 o más boletas PDF para visualizar la evolución mes a mes.';
+        if (state.billsChartInstance) { state.billsChartInstance.destroy(); state.billsChartInstance = null; }
+        return;
+      }
+
+      const n = hist.length;
+      const varPct = state.tarifa?.tarifa_efectiva_vigente?.variacion_precio_energia_periodo_pct;
+      const varTxt = (varPct !== null && varPct !== undefined)
+        ? ` · Variación precio energía: ${varPct > 0 ? '+' : ''}${Number(varPct).toFixed(1)}%`
+        : '';
+      if (subEl) {
+        subEl.textContent = `${n} boleta${n === 1 ? '' : 's'} PDF analizada${n === 1 ? '' : 's'} (${hist[0].periodo || 'Inicio'} → ${hist[n - 1].periodo || 'Actual'})${varTxt}`;
+      }
+
+      const labels = hist.map((b, idx) => b.periodo || `Boleta ${idx + 1}`);
+      const isUsd = state.billsMetric !== 'mwh';
+      const values = hist.map(b => isUsd
+        ? Number(b.total_consolidado_estimado_usd || 0)
+        : Number(b.energia_activa_brg_mwh || 0)
+      );
+
+      if (state.billsChartInstance) state.billsChartInstance.destroy();
+      state.billsChartInstance = new Chart(canvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: isUsd ? 'Monto facturado (USD)' : 'Consumo facturado (MWh)',
+            data: values,
+            backgroundColor: values.map((_, i) => i === values.length - 1
+              ? (isUsd ? 'rgba(37, 99, 235, 0.92)' : 'rgba(16, 185, 129, 0.92)')
+              : (isUsd ? 'rgba(59, 130, 246, 0.55)' : 'rgba(16, 185, 129, 0.52)')
+            ),
+            borderColor: isUsd ? '#2563eb' : '#059669',
+            borderWidth: 1.5,
+            borderRadius: 8,
+            barPercentage: 0.58,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              padding: 10,
+              callbacks: {
+                label: (ctx) => {
+                  const row = hist[ctx.dataIndex] || {};
+                  const lines = [
+                    isUsd
+                      ? `Facturado: ${fmtUSD(row.total_consolidado_estimado_usd)}`
+                      : `Consumo: ${fmtNum(row.energia_activa_brg_mwh, 2)} MWh`,
+                  ];
+                  if (isUsd && row.energia_activa_brg_mwh) lines.push(`Consumo: ${fmtNum(row.energia_activa_brg_mwh, 1)} MWh`);
+                  if (!isUsd && row.total_consolidado_estimado_usd) lines.push(`Facturado: ${fmtUSD(row.total_consolidado_estimado_usd)}`);
+                  if (row.penalidad_reactiva_con_igv_pen > 0) lines.push(`Penalidad reactiva: ${fmtPEN(row.penalidad_reactiva_con_igv_pen)}`);
+                  return lines;
+                },
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { size: 11, weight: '600' }, color: '#475569' } },
+            y: {
+              beginAtZero: true,
+              grid: { color: '#e2e8f0' },
+              ticks: {
+                font: { size: 10 },
+                color: '#64748b',
+                callback: (v) => isUsd ? '$' + Number(v).toLocaleString('en-US') : Number(v).toLocaleString('en-US') + ' MWh',
+              },
+            },
+          },
+        },
+      });
+    }
+
+    function exportExecutivePdf() {
+      const diag = state.diagnostico;
+      const mapa = state.mapaCalor;
+      if (!diag) {
+        showBanner('warning', 'Aún no hay un diagnóstico cargado para exportar a PDF.');
+        return;
+      }
+      const jsPDFCtor = window.jspdf?.jsPDF;
+      if (!jsPDFCtor) {
+        showBanner('error', 'No se pudo cargar la librería jsPDF. Verifica tu conexión a internet e intenta de nuevo.');
+        return;
+      }
+
+      const doc = new jsPDFCtor({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const meta = diag.metadata || {};
+      const res = diag.resumen_ejecutivo || {};
+      const empresa = meta.empresa || 'Empresa Analizada';
+      const periodo = meta.tarifa_aplicada_periodo || 'Periodo Vigente';
+      const fechaHoy = new Date().toLocaleDateString('es-PE', { year: 'numeric', month: 'long', day: 'numeric' });
+      const cleanTxt = (t) => String(t || '').replace(/[^\x20-\x7EÁÉÍÓÚáéíóúÑñ¿¡°%$/.,:;()\- ]/g, '').trim();
+
+      // Header Band
+      doc.setFillColor(15, 23, 42);
+      doc.rect(0, 0, 210, 34, 'F');
+      doc.setFillColor(16, 185, 129);
+      doc.rect(0, 34, 210, 2, 'F');
+
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(18);
+      doc.text('ZEIA Energy AI', 16, 15);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.setTextColor(167, 243, 208);
+      doc.text('Reporte Ejecutivo de Diagnostico y Ahorro Energetico', 16, 22);
+      doc.setTextColor(203, 213, 225);
+      doc.setFontSize(9);
+      doc.text(`Generado el ${cleanTxt(fechaHoy)}`, 16, 29);
+
+      // Company Identity
+      let y = 46;
+      doc.setTextColor(15, 23, 42);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.text(cleanTxt(empresa), 16, y);
+      y += 6;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(cleanTxt(`Suministro: ${meta.punto_suministro || 'N/A'}  |  Tarifa base: ${periodo}  |  Sensores activos: ${meta.sensores_activos || 0}`), 16, y);
+
+      // 3 KPI Boxes
+      y += 8;
+      const kpis = [
+        {
+          title: 'GASTO TOTAL MENSUAL',
+          main: fmtUSD(res.gasto_mensual_vigente_boleta_usd),
+          sub: fmtPEN(res.gasto_mensual_vigente_boleta_pen),
+          bg: [248, 250, 252], border: [203, 213, 225], accent: [15, 23, 42],
+        },
+        {
+          title: 'AHORRO POTENCIAL ANUAL',
+          main: fmtUSD(res.ahorro_anual_estimado_usd),
+          sub: `${fmtUSD(res.ahorro_mensual_estimado_usd)}/mes (${fmtNum(res.porcentaje_ahorro_sobre_factura_vigente, 1)}%)`,
+          bg: [236, 253, 245], border: [110, 231, 183], accent: [4, 120, 87],
+        },
+        {
+          title: 'ZONAS EN ALERTA ROJA',
+          main: `${(mapa?.resumen_semaforo?.rojo ?? 0)} bloques criticos`,
+          sub: `${mapa?.resumen_semaforo?.amarillo ?? 0} en atencion · ${mapa?.resumen_semaforo?.verde ?? 0} normales`,
+          bg: [255, 241, 242], border: [253, 164, 175], accent: [190, 18, 60],
+        },
+      ];
+      kpis.forEach((k, idx) => {
+        const x = 16 + idx * 60;
+        doc.setFillColor(...k.bg);
+        doc.setDrawColor(...k.border);
+        doc.roundedRect(x, y, 56, 26, 3, 3, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(k.title, x + 3.5, y + 7);
+        doc.setFontSize(12);
+        doc.setTextColor(...k.accent);
+        doc.text(cleanTxt(k.main), x + 3.5, y + 15);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(71, 85, 105);
+        doc.text(cleanTxt(k.sub), x + 3.5, y + 22);
+      });
+
+      // Red Alert Zones Section
+      y += 36;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.setTextColor(190, 18, 60);
+      doc.text('1. Zonas en Alerta Roja (Atencion Urgente)', 16, y);
+      y += 6;
+
+      const redBlocks = (mapa?.bloques || []).filter(b => b.nivel > 0 && b.estado === 'rojo');
+      if (redBlocks.length === 0) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        doc.setTextColor(51, 65, 85);
+        doc.text('No se detectaron zonas en alerta roja critica en el periodo analizado.', 16, y);
+        y += 8;
+      } else {
+        redBlocks.slice(0, 6).forEach((b, i) => {
+          if (y > 260) { doc.addPage(); y = 20; }
+          doc.setFillColor(255, 241, 242);
+          doc.setDrawColor(254, 205, 211);
+          doc.roundedRect(16, y, 178, 19, 2.5, 2.5, 'FD');
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(10);
+          doc.setTextColor(15, 23, 42);
+          doc.text(cleanTxt(`${i + 1}. ${b.nombre_amigable} — ${fmtUSD(b.costo_estimado_usd)}/mes (${fmtNum(b.participacion_pct, 1)}%)`), 20, y + 6.5);
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8.8);
+          doc.setTextColor(71, 85, 105);
+          const recLines = doc.splitTextToSize(cleanTxt(b.recomendacion || (b.alertas_resumen || []).join('. ')), 170);
+          doc.text(recLines.slice(0, 2), 20, y + 12.5);
+          y += 22;
+        });
+      }
+
+      // Main Managerial Recommendations Section
+      y += 4;
+      if (y > 240) { doc.addPage(); y = 20; }
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.setTextColor(4, 120, 87);
+      doc.text('2. Plan de Recomendaciones Principales (Enfoque Gerencial)', 16, y);
+      y += 6;
+
+      const recs = diag.recomendaciones_accionables || [];
+      recs.slice(0, 5).forEach((r, i) => {
+        if (y > 258) { doc.addPage(); y = 20; }
+        const ah = r.ahorro_mensual_estimado_usd ? ` (Ahorro estimado: ${fmtUSD(r.ahorro_mensual_estimado_usd)}/mes)` : '';
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10);
+        doc.setTextColor(15, 23, 42);
+        doc.text(cleanTxt(`${i + 1}. ${r.titulo}${ah}`), 16, y);
+        y += 5;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        doc.setTextColor(71, 85, 105);
+        const detailLines = doc.splitTextToSize(cleanTxt(r.detalle || ''), 176);
+        doc.text(detailLines.slice(0, 3), 20, y);
+        y += detailLines.slice(0, 3).length * 4.5 + 4;
+      });
+
+      // Footer
+      doc.setFontSize(8);
+      doc.setTextColor(148, 163, 184);
+      doc.text('Generado automaticamente por ZEIA Energy AI · Plataforma Open-Source de Gestion Energetica Inteligente', 16, 287);
+
+      const slug = empresa.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 32) || 'empresa';
+      doc.save(`Reporte_Ejecutivo_ZEIA_${slug}.pdf`);
+      showBanner('success', `Reporte ejecutivo PDF descargado para ${empresa}.`);
+    }
+
+    // =========================================================================
+    // 4. MODO TÉCNICO: INTERACTIVE 2D SCHEMATIC UNIFILAR DIAGRAM + CHART & ANOMALIES
+    // =========================================================================
+    async function setMode(mode) {
+      state.mode = mode;
+      try { sessionStorage.setItem('zeia_active_mode', mode); } catch (_) {}
+      const btnG = document.getElementById('btnModeGerente');
+      const btnI = document.getElementById('btnModeIngeniero');
+      const mgrView = document.getElementById('managerView');
+      const engView = document.getElementById('engineerView');
+
+      if (mode === 'gerente') {
+        btnG.className = 'flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-blue-700 shadow-sm whitespace-nowrap';
+        btnI.className = 'flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap';
+        mgrView.classList.remove('hidden'); engView.classList.add('hidden');
+        setTimeout(() => { resize3DRenderer(); fitCameraToScene(); }, 60);
+      } else {
+        btnI.className = 'flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-blue-700 shadow-sm whitespace-nowrap';
+        btnG.className = 'flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap';
+        mgrView.classList.add('hidden'); engView.classList.remove('hidden');
+        await loadTechMode2D();
+      }
+      syncChatRoleAndWelcome();
+    }
+
+    async function loadTechMode2D() {
+      if (!state.allSensorsSnapshot) {
+        try {
+          const res = await fetch('/series-tiempo?agregacion=diaria', { cache: 'no-store' });
+          if (res.ok) {
+            const payload = await res.json();
+            state.allSensorsSnapshot = payload.sensores || [];
+          }
+        } catch (err) {
+          showBanner('error', 'Error cargando sensores para el diagrama 2D: ' + err.message);
+          return;
+        }
+      }
+
+      const meta = state.diagnostico?.metadata || {};
+      const conteos = state.diagnostico?.anomalias_detectadas?.resumen_conteos || {};
+      const totalAnom = (conteos.total_horas_fantasma_nocturno || 0) + (conteos.total_horas_pico_atipico || 0);
+      document.getElementById('techSummaryChips').innerHTML = `
+        <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">${meta.sensores_activos || 0} Activos</span>
+        <span class="px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700">${meta.sensores_inactivos || 0} Inactivos</span>
+        <span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700">${fmtNum(totalAnom, 0)} Anomalías</span>
+      `;
+
+      render2DUnifilarSchematic();
+
+      if (!state.selectedTechTarget) {
+        const firstArea = state.diagnostico?.area_mayor_gasto?.ranking_todas_las_areas?.[0];
+        if (firstArea) {
+          await selectTechSchematicNode(firstArea.area_tablero, null, firstArea.area_tablero);
+        }
+      } else {
+        await loadTechSelectedSeries();
+        renderTechAnomaliesForTarget();
+      }
+    }
+
+    function render2DUnifilarSchematic() {
+      const mapa = state.mapaCalor;
+      const diag = state.diagnostico;
+      if (!mapa || !diag) return;
+
+      const bloques = mapa.bloques || [];
+      const root = bloques.find(b => b.nivel === 0);
+      const areas = diag.area_mayor_gasto?.ranking_todas_las_areas || [];
+      const l1ByTech = Object.fromEntries(bloques.filter(b => b.nivel === 1).map(b => [b.nombre_tecnico, b]));
+      const l2ByTech = Object.fromEntries(bloques.filter(b => b.nivel === 2).map(b => [b.nombre_tecnico, b]));
+      const topFeeders = new Set((diag.metadata?.alimentadores_top_level_inferidos || []).map(f => `${f.tablero}|||${f.sensor}`));
+
+      // Group all sensors from Parquet snapshot under their tablero
+      const sensorsByTablero = {};
+      (state.allSensorsSnapshot || []).forEach(s => {
+        if (!sensorsByTablero[s.tablero]) sensorsByTablero[s.tablero] = [];
+        sensorsByTablero[s.tablero].push(s);
+      });
+
+      const diasPeriodo = Number(diag.metadata?.periodo_telemetria?.dias_analizados || 30);
+      const meses = Math.max(1 / 30, diasPeriodo / 30);
+
+      // Level 0: Suministro Principal
+      const rootFp = root?.factor_potencia !== null && root?.factor_potencia !== undefined ? root.factor_potencia.toFixed(2) : '—';
+      document.getElementById('schLevel0').innerHTML = `
+        <div data-sch-id="root_suministro"
+          class="px-5 py-3 rounded-xl bg-slate-900 text-white border-2 border-slate-700 shadow-md min-w-[280px] text-center">
+          <div class="flex items-center justify-center gap-2">
+            <span class="text-sm">⚡</span>
+            <span class="text-xs font-extrabold uppercase tracking-wider">Suministro Principal · ${escapeHtml(diag.metadata?.punto_suministro || 'Acometida')}</span>
+          </div>
+          <div class="mt-1.5 flex items-center justify-center gap-4 text-[11px] font-mono text-slate-300">
+            <span><b class="text-white">${fmtNum(root?.consumo_mensual_kwh, 0)}</b> kWh/mes</span>
+            <span>Pico <b class="text-emerald-300">${fmtNum(root?.pico_maximo_kw, 1)} kW</b></span>
+            <span>FP <b class="text-blue-300">${rootFp}</b></span>
+          </div>
+        </div>
+      `;
+
+      // Level 1 (Tableros) + Level 2 (Cargas/Sensores)
+      const branchesEl = document.getElementById('schBranches');
+      const cols = Math.min(Math.max(areas.length, 1), 4);
+      branchesEl.style.gridTemplateColumns = `repeat(${cols}, minmax(165px, 1fr))`;
+
+      branchesEl.innerHTML = areas.map((area, idx) => {
+        const tabKey = `tab_${idx}`;
+        const l1Block = l1ByTech[area.area_tablero];
+        const st = STATUS_STYLES[l1Block?.estado || 'verde'];
+        const emoji = getEquipmentEmoji(l1Block || area.area_tablero);
+        const fp = area.factor_potencia_mediano !== null && area.factor_potencia_mediano !== undefined ? area.factor_potencia_mediano.toFixed(2) : 'N/A';
+        const lowFp = area.factor_potencia_mediano !== null && area.factor_potencia_mediano < 0.90;
+        const isSelTab = state.selectedTechTarget?.tablero === area.area_tablero && !state.selectedTechTarget?.sensor;
+
+        // Sub-sensors (non-feeder or inactive sensors inside this tablero)
+        const subSensors = (sensorsByTablero[area.area_tablero] || [])
+          .filter(s => !topFeeders.has(`${s.tablero}|||${s.sensor}`))
+          .sort((a, b) => (b.resumen_unifilar?.consumo_total_kwh || 0) - (a.resumen_unifilar?.consumo_total_kwh || 0));
+
+        return `
+          <div class="flex flex-col gap-3">
+            <!-- Level 1 Tablero Box -->
+            <button type="button" data-sch-id="${tabKey}" data-sch-parent="root_suministro"
+              onclick="selectTechSchematicNode('${escapeHtml(area.area_tablero).replace(/'/g, '&#39;')}', null, '${escapeHtml(area.area_tablero).replace(/'/g, '&#39;')}')"
+              class="sch-box text-left w-full p-3 rounded-xl bg-white border-2 ${isSelTab ? 'sch-selected' : 'border-slate-300'} relative cursor-pointer">
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="text-xs font-extrabold text-slate-900 truncate" title="${escapeHtml(area.area_tablero)}">${emoji} ${escapeHtml(area.area_tablero)}</span>
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 ${st.dot}"></span>
+              </div>
+              <div class="mt-2 grid grid-cols-2 gap-1 text-[10px] font-mono bg-slate-50 rounded-lg p-1.5 border border-slate-100">
+                <div><span class="text-slate-400">kWh/m:</span> <b class="text-slate-800">${fmtNum(area.consumo_mensual_promedio_kwh, 0)}</b></div>
+                <div><span class="text-slate-400">Pico:</span> <b class="text-slate-800">${fmtNum(area.pico_maximo_kw, 0)} kW</b></div>
+                <div><span class="text-slate-400">FP:</span> <b class="${lowFp ? 'text-rose-600' : 'text-emerald-700'}">${fp}</b></div>
+                <div><span class="text-emerald-700 font-sans font-bold">● Activo</span></div>
+              </div>
+            </button>
+
+            <!-- Level 2 Cargas / Sensores -->
+            <div class="pl-4 space-y-2">
+              ${subSensors.length > 0 ? subSensors.map((s, sIdx) => {
+                const r = s.resumen_unifilar || {};
+                const kwhTotal = Number(r.consumo_total_kwh || 0);
+                const kwhMes = kwhTotal / meses;
+                const isActive = kwhTotal > 1.0;
+                const sFp = r.factor_potencia_mediano !== null && r.factor_potencia_mediano !== undefined ? r.factor_potencia_mediano.toFixed(2) : '—';
+                const sLowFp = isActive && r.factor_potencia_mediano !== null && r.factor_potencia_mediano < 0.90;
+                const sEmoji = getEquipmentEmoji(s.sensor, l2ByTech[s.sensor]?.categoria || l1Block?.categoria);
+                const isSelSen = state.selectedTechTarget?.tablero === s.tablero && state.selectedTechTarget?.sensor === s.sensor;
+                const stBadge = !isActive
+                  ? '<span class="text-slate-500 font-bold">○ Inactivo</span>'
+                  : (sLowFp ? '<span class="text-rose-600 font-bold">● Alerta FP</span>' : '<span class="text-emerald-700 font-bold">● Activo</span>');
+
+                return `
+                  <button type="button" data-sch-id="${tabKey}_s_${sIdx}" data-sch-parent="${tabKey}"
+                    onclick="selectTechSchematicNode('${escapeHtml(s.tablero).replace(/'/g, '&#39;')}', '${escapeHtml(s.sensor).replace(/'/g, '&#39;')}', '${escapeHtml(s.sensor).replace(/'/g, '&#39;')}')"
+                    class="sch-box text-left w-full p-2.5 rounded-lg border ${isSelSen ? 'sch-selected bg-blue-50/40' : (isActive ? 'bg-white border-slate-200' : 'bg-slate-100/80 border-dashed border-slate-300 opacity-85')} cursor-pointer">
+                    <div class="flex items-center justify-between gap-1">
+                      <span class="text-[11px] font-bold text-slate-800 truncate" title="${escapeHtml(s.sensor)}">${sEmoji} ${escapeHtml(s.sensor)}</span>
+                    </div>
+                    <div class="mt-1 flex items-center justify-between text-[10px] font-mono text-slate-600">
+                      <span>${fmtNum(r.potencia_pico_max_kw, 1)} kW · ${fmtNum(kwhMes, 0)} kWh/m</span>
+                      <span class="${sLowFp ? 'text-rose-600 font-bold' : ''}">FP ${sFp}</span>
+                    </div>
+                    <div class="mt-0.5 text-[10px] font-sans">${stBadge}</div>
+                  </button>
+                `;
+              }).join('') : `
+                <div class="p-2 rounded-lg border border-dashed border-slate-200 text-[10px] text-slate-400 text-center bg-white/60">
+                  Alimentador directo sin submedidores
+                </div>
+              `}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      requestAnimationFrame(draw2DOrthogonalConnectors);
+    }
+
+    function draw2DOrthogonalConnectors() {
+      const canvas = document.getElementById('schematic2dCanvas');
+      const svg = document.getElementById('schematic2dSvg');
+      if (!canvas || !svg) return;
+
+      const cRect = canvas.getBoundingClientRect();
+      if (cRect.width === 0) return;
+      svg.setAttribute('viewBox', `0 0 ${cRect.width} ${cRect.height}`);
+
+      const rootEl = canvas.querySelector('[data-sch-id="root_suministro"]');
+      if (!rootEl) return;
+
+      const paths = [];
+      const children = canvas.querySelectorAll('[data-sch-parent]');
+      children.forEach(dstEl => {
+        const parentId = dstEl.getAttribute('data-sch-parent');
+        const srcEl = canvas.querySelector(`[data-sch-id="${CSS.escape(parentId)}"]`);
+        if (!srcEl) return;
+
+        const s = srcEl.getBoundingClientRect();
+        const d = dstEl.getBoundingClientRect();
+
+        if (parentId === 'root_suministro') {
+          // Orthogonal electrical busbar: vertical down -> horizontal bus -> vertical drop to tablero
+          const x1 = s.left + s.width / 2 - cRect.left;
+          const y1 = s.bottom - cRect.top;
+          const x2 = d.left + d.width / 2 - cRect.left;
+          const y2 = d.top - cRect.top;
+          const busY = y1 + (y2 - y1) * 0.52;
+          paths.push(`<path d="M ${x1} ${y1} L ${x1} ${busY} L ${x2} ${busY} L ${x2} ${y2}" fill="none" stroke="#334155" stroke-width="2" />`);
+          paths.push(`<circle cx="${x2}" cy="${y2}" r="3.5" fill="#2563eb" />`);
+        } else {
+          // Orthogonal vertical feeder trunk on left side -> horizontal tap into each load
+          const x1 = s.left + 8 - cRect.left;
+          const y1 = s.bottom - cRect.top;
+          const x2 = d.left - cRect.left;
+          const y2 = d.top + d.height / 2 - cRect.top;
+          paths.push(`<path d="M ${x1} ${y1} L ${x1} ${y2} L ${x2} ${y2}" fill="none" stroke="#94a3b8" stroke-width="1.6" />`);
+          paths.push(`<circle cx="${x2}" cy="${y2}" r="2.8" fill="#64748b" />`);
+        }
+      });
+
+      svg.innerHTML = paths.join('');
+    }
+
+    window.addEventListener('resize', () => {
+      if (state.mode === 'ingeniero') requestAnimationFrame(draw2DOrthogonalConnectors);
+    });
+
+    async function selectTechSchematicNode(tablero, sensor, title) {
+      state.selectedTechTarget = { tablero, sensor, title };
+      render2DUnifilarSchematic();
+
+      // Sync right unified ZEIA panel if a matching block exists
+      const matchBlock = (state.mapaCalor?.bloques || []).find(b =>
+        (sensor && b.nombre_tecnico === sensor) || (!sensor && b.nombre_tecnico === tablero)
+      );
+      if (matchBlock) selectBlockInUnifiedPanel(matchBlock.id, false);
+
+      await loadTechSelectedSeries();
+      renderTechAnomaliesForTarget();
+    }
+
+    async function loadTechSelectedSeries() {
+      const target = state.selectedTechTarget;
+      if (!target) return;
+
+      const dias = document.getElementById('techDaysDropdown').value;
+      const params = new URLSearchParams({
+        tablero: target.tablero,
+        agregacion: dias ? 'horaria' : 'diaria',
+      });
+      if (target.sensor) {
+        params.set('sensor', target.sensor);
+      } else {
+        // When clicking a Level 1 Tablero, pick its main feeder sensor cleanly so the chart shows 1 sharp line!
+        const feeder = (state.diagnostico?.metadata?.alimentadores_top_level_inferidos || [])
+          .find(f => f.tablero === target.tablero);
+        if (feeder) params.set('sensor', feeder.sensor);
+      }
+      if (dias) params.set('ultimos_dias', dias);
+
+      const loadEl = document.getElementById('chartLoadingState');
+      const wrapEl = document.getElementById('chartWrapper');
+      loadEl.classList.remove('hidden'); wrapEl.classList.add('opacity-40');
+
+      try {
+        const res = await fetch(`/series-tiempo?${params.toString()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        state.techSeriesPayload = data.sensores?.[0] || null;
+        renderTechSelectedChart();
+      } catch (err) {
+        showBanner('error', 'Error cargando serie horaria: ' + err.message);
+      } finally {
+        loadEl.classList.add('hidden'); wrapEl.classList.remove('opacity-40');
+      }
+    }
+
+    function renderTechSelectedChart() {
+      const s = state.techSeriesPayload;
+      const target = state.selectedTechTarget;
+      if (!s || !target) return;
+
+      const metric = document.getElementById('techMetricDropdown').value;
+      const metricLabels = {
+        consumo_kwh: 'Consumo (kWh)', potencia_kw_max: 'Potencia Pico (kW)',
+        factor_potencia: 'Factor de Potencia (cos φ)', voltaje_v: 'Voltaje (V)', corriente_a: 'Corriente (A)',
+      };
+      const r = s.resumen_unifilar || {};
+      document.getElementById('techChartTitle').textContent = `Consumo Horario — ${target.title}`;
+      document.getElementById('techChartMeta').textContent =
+        `Sensor: ${s.sensor} · Prom: ${fmtNum(r.potencia_promedio_kw, 1)} kW · Pico: ${fmtNum(r.potencia_pico_max_kw, 1)} kW · V: ${r.voltaje_promedio_v ?? '—'} V · FP: ${r.factor_potencia_mediano !== null && r.factor_potencia_mediano !== undefined ? r.factor_potencia_mediano.toFixed(3) : 'N/A'}`;
+
+      const timestamps = s.series?.timestamps || [];
+      const dias = document.getElementById('techDaysDropdown').value;
+      const labels = timestamps.map(ts => {
+        const d = ts.slice(5, 10).split('-').reverse().join('/');
+        return dias ? `${d} ${ts.slice(11, 16)}` : d;
+      });
+      const values = s.series?.[metric] || [];
+
+      const ctx = document.getElementById('telemetryChart').getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 0, 280);
+      grad.addColorStop(0, 'rgba(37, 99, 235, 0.24)');
+      grad.addColorStop(1, 'rgba(37, 99, 235, 0.01)');
+
+      if (state.chartInstance) state.chartInstance.destroy();
+      state.chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: `${s.sensor} — ${metricLabels[metric] || metric}`,
+            data: values, borderColor: '#2563eb', backgroundColor: grad,
+            borderWidth: 2.3, pointRadius: timestamps.length > 96 ? 0 : 2.2,
+            pointHoverRadius: 5, tension: 0.25, fill: true,
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { display: false }, tooltip: { backgroundColor: 'rgba(15, 23, 42, 0.94)', padding: 10 } },
+          scales: {
+            x: { grid: { display: false }, ticks: { maxTicksLimit: 9, font: { size: 10 }, color: '#64748b' } },
+            y: { title: { display: true, text: metricLabels[metric] || metric, font: { size: 10, weight: 'bold' }, color: '#475569' }, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 }, color: '#64748b' } }
+          }
+        }
+      });
+    }
+
+    function renderTechAnomaliesForTarget() {
+      const target = state.selectedTechTarget;
+      const listEl = document.getElementById('techAnomList');
+      const subEl = document.getElementById('techAnomSubtitle');
+      const countEl = document.getElementById('techAnomCountPill');
+      if (!target || !state.diagnostico) return;
+
+      subEl.textContent = target.sensor ? `${target.sensor} (${target.tablero})` : `Tablero ${target.tablero}`;
+
+      const anom = state.diagnostico.anomalias_detectadas || {};
+      const cal = state.diagnostico.penalidades_y_calidad_energia || {};
+      const items = [];
+
+      // 1. Check inactive sensor
+      if (target.sensor && state.allSensorsSnapshot) {
+        const snap = state.allSensorsSnapshot.find(s => s.tablero === target.tablero && s.sensor === target.sensor);
+        if (snap && (snap.resumen_unifilar?.consumo_total_kwh || 0) <= 1.0) {
+          items.push({
+            cls: 'bg-slate-50 border-slate-300',
+            tag: 'Sensor Inactivo',
+            tagCls: 'bg-slate-200 text-slate-700',
+            title: `${target.sensor} registra 0.0 kWh`,
+            detail: 'Verificar si corresponde a línea de respaldo/emergencia en standby o analizador desconectado.',
+          });
+        }
+      }
+
+      // 2. HP Peaks in this tablero/sensor
+      (anom.top_picos_atipicos_hora_punta || [])
+        .filter(e => e.tablero === target.tablero && (!target.sensor || e.sensor === target.sensor))
+        .slice(0, 4)
+        .forEach(ev => {
+          items.push({
+            cls: 'bg-rose-50/70 border-rose-200',
+            tag: `Pico HP +${fmtNum(ev.exceso_kw, 1)} kW`,
+            tagCls: 'bg-rose-100 text-rose-700',
+            title: `${ev.sensor} · ${ev.fecha_hora}`,
+            detail: `Demanda observada ${fmtNum(ev.potencia_max_observada_kw, 1)} kW frente a base esperada de ${fmtNum(ev.potencia_esperada_kw, 1)} kW.`,
+          });
+        });
+
+      // 3. Phantom Night Consumption
+      (anom.top_sensores_consumo_fantasma_nocturno || [])
+        .filter(e => e.tablero === target.tablero && (!target.sensor || e.sensor === target.sensor))
+        .forEach(f => {
+          items.push({
+            cls: 'bg-amber-50/70 border-amber-200',
+            tag: `Nocturno ${fmtUSD(f.costo_mensual_desperdicio_usd, 0)}/mes`,
+            tagCls: 'bg-amber-100 text-amber-800',
+            title: `${f.sensor} (${f.eventos_detectados} horas anómalas)`,
+            detail: `Exceso evitable de ${fmtNum(f.exceso_mensual_kwh, 1)} kWh/mes entre 00:00 y 05:59.`,
+          });
+        });
+
+      // 4. Low Power Factor
+      (cal.sensores_con_bajo_factor_potencia || [])
+        .filter(e => e.tablero === target.tablero && (!target.sensor || e.sensor === target.sensor))
+        .forEach(s => {
+          items.push({
+            cls: 'bg-blue-50/70 border-blue-200',
+            tag: `FP = ${Number(s.fp_mediano).toFixed(3)}`,
+            tagCls: 'bg-blue-100 text-blue-800',
+            title: `Bajo factor de potencia en ${s.sensor}`,
+            detail: `Potencia media ${fmtNum(s.promedio_kw, 2)} kW. Contribuye a penalidad reactiva de ${fmtUSD(cal.penalidad_reactiva_inductiva_mensual_promedio_usd)}/mes.`,
+          });
+        });
+
+      countEl.textContent = `${items.length} hallazgo${items.length === 1 ? '' : 's'}`;
+      countEl.className = `text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${items.length > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`;
+
+      listEl.innerHTML = items.length > 0
+        ? items.map(it => `
+            <div class="p-3 rounded-xl border ${it.cls}">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <span class="font-bold text-slate-900">${escapeHtml(it.title)}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${it.tagCls}">${escapeHtml(it.tag)}</span>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-relaxed">${escapeHtml(it.detail)}</p>
+            </div>
+          `).join('')
+        : `<div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-medium text-center">
+             ✓ Sin anomalías críticas registradas en este punto de medición.
+           </div>`;
+    }
+
+    // =========================================================================
+    // MODAL: CARGAR NUEVA EMPRESA
+    // =========================================================================
+    function openUploadModal() {
+      document.getElementById('uploadErrorBox').classList.add('hidden');
+      const m = document.getElementById('uploadModal');
+      m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    function closeUploadModal() {
+      const m = document.getElementById('uploadModal');
+      m.classList.add('hidden'); m.classList.remove('flex');
+    }
+    function updateFileLabel(inputId, labelId, placeholder, hintId = null) {
+      const input = document.getElementById(inputId);
+      const label = document.getElementById(labelId);
+      const hint = hintId ? document.getElementById(hintId) : null;
+      const files = Array.from(input?.files || []);
+
+      if (!files.length) {
+        label.textContent = placeholder;
+        if (hint) {
+          hint.textContent = inputId === 'inputCsv'
+            ? 'Puedes seleccionar múltiples archivos CSV; ZEIA los unirá automáticamente.'
+            : 'Puedes subir varias boletas mensuales para calcular historial y tarifa promedio.';
+          hint.className = 'text-[11px] text-slate-500 mt-1';
+        }
+        return;
+      }
+
+      const totalMb = (files.reduce((acc, f) => acc + f.size, 0) / (1024 * 1024)).toFixed(2);
+      if (files.length === 1) {
+        label.textContent = `${files[0].name} (${totalMb} MB)`;
+      } else {
+        label.textContent = `${files.length} archivos seleccionados (${totalMb} MB)`;
+      }
+      if (hint) {
+        const preview = files.slice(0, 3).map(f => f.name).join(', ') + (files.length > 3 ? ` y ${files.length - 3} más` : '');
+        hint.textContent = `${files.length} archivo${files.length === 1 ? '' : 's'} listo${files.length === 1 ? '' : 's'}: ${preview}`;
+        hint.className = 'text-[11px] font-semibold text-emerald-700 mt-1 truncate';
+      }
+    }
+
+    async function handleUploadSubmit(event) {
+      event.preventDefault();
+      const csvInput = document.getElementById('inputCsv');
+      const pdfInput = document.getElementById('inputPdf');
+      const planoInput = document.getElementById('inputPlano');
+      const fxInput = document.getElementById('inputFx');
+      const errorBox = document.getElementById('uploadErrorBox');
+      const loadingBox = document.getElementById('uploadLoadingBox');
+      const submitBtn = document.getElementById('submitUploadBtn');
+      const cancelBtn = document.getElementById('cancelUploadBtn');
+
+      errorBox.classList.add('hidden');
+      if (!csvInput.files.length || !pdfInput.files.length || !planoInput.files.length) {
+        errorBox.textContent = 'Debes seleccionar al menos 1 CSV de sensores, 1 boleta PDF y el plano unifilar (DXF o PDF).';
+        errorBox.classList.remove('hidden');
+        return;
+      }
+
+      const formData = new FormData();
+      for (const f of csvInput.files) formData.append('data_csv', f);
+      for (const f of pdfInput.files) formData.append('boletas_pdf', f);
+      formData.append('plano_unifilar', planoInput.files[0]);
+      formData.append('tipo_cambio_pen_usd', fxInput.value || '3.75');
+
+      loadingBox.classList.remove('hidden');
+      submitBtn.disabled = true; cancelBtn.disabled = true;
+
+      try {
+        const res = await fetch('/upload-and-analyze', { method: 'POST', body: formData });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(payload.detail || `Error HTTP ${res.status}`);
+
+        state.allSensorsSnapshot = null; state.selectedBlockId = null; state.selectedTechTarget = null;
+        await loadDashboardData();
+
+        document.getElementById('uploadForm').reset();
+        updateFileLabel('inputCsv', 'labelCsvName', 'Seleccionar uno o más archivos .csv', 'countCsvHint');
+        updateFileLabel('inputPdf', 'labelPdfName', 'Seleccionar una o más boletas .pdf', 'countPdfHint');
+        updateFileLabel('inputPlano', 'labelPlanoName', 'Seleccionar plano .dxf o .pdf');
+        closeUploadModal();
+
+        const nuevaEmpresa = state.diagnostico?.metadata?.empresa || 'la nueva empresa';
+        showBanner('success', `Análisis completado. Plataforma actualizada con ${nuevaEmpresa}.`);
+        resetChatForNewCompany(nuevaEmpresa);
+      } catch (err) {
+        errorBox.textContent = `No se pudo completar la carga: ${err.message}`;
+        errorBox.classList.remove('hidden');
+      } finally {
+        loadingBox.classList.add('hidden');
+        submitBtn.disabled = false; cancelBtn.disabled = false;
+      }
+    }
+
+    async function handleRestoreDemo() {
+      const errorBox = document.getElementById('uploadErrorBox');
+      const loadingBox = document.getElementById('uploadLoadingBox');
+      const restoreBtn = document.getElementById('restoreDemoBtn');
+      const submitBtn = document.getElementById('submitUploadBtn');
+      const cancelBtn = document.getElementById('cancelUploadBtn');
+
+      errorBox.classList.add('hidden');
+      loadingBox.classList.remove('hidden');
+      if (restoreBtn) restoreBtn.disabled = true;
+      if (submitBtn) submitBtn.disabled = true;
+      if (cancelBtn) cancelBtn.disabled = true;
+
+      try {
+        const res = await fetch('/restore-demo', { method: 'POST', cache: 'no-store' });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(payload.detail || `Error HTTP ${res.status}`);
+
+        state.allSensorsSnapshot = null;
+        state.selectedBlockId = null;
+        state.selectedTechTarget = null;
+        await loadDashboardData();
+        closeUploadModal();
+
+        const empresaDemo = state.diagnostico?.metadata?.empresa || payload.empresa || 'la empresa demo original';
+        showBanner('success', `Demo original restaurada correctamente (${empresaDemo}).`);
+        resetChatForNewCompany(empresaDemo);
+      } catch (err) {
+        errorBox.textContent = `No se pudo restaurar la demo: ${err.message}`;
+        errorBox.classList.remove('hidden');
+      } finally {
+        loadingBox.classList.add('hidden');
+        if (restoreBtn) restoreBtn.disabled = false;
+        if (submitBtn) submitBtn.disabled = false;
+        if (cancelBtn) cancelBtn.disabled = false;
+      }
+    }
+
+    // =========================================================================
+    // 3. ARMLESS FUTURISTIC 3D ZEIA BOT (THREE.JS) + INTRO SPLASH + NEURAL TTS
+    // =========================================================================
+    const GREETING_TEXT = '¡Hola, amigos! ¿Qué tal? Soy Zeia, tu asistente de energía. Estoy listo para ayudarte a ahorrar.';
+
+    const zeiaBot3D = {
+      initialized: false,
+      scene: null,
+      camera: null,
+      renderer: null,
+      clock: null,
+      rootGroup: null,
+      podGroup: null,
+      leftEye: null,
+      rightEye: null,
+      leftPupil: null,
+      rightPupil: null,
+      mouthBars: [],
+      holoRingInner: null,
+      holoRingOuter: null,
+      holoOrbitGroup: null,
+      crownOrb: null,
+      mouseX: 0,
+      mouseY: 0,
+      greetUntil: 0,
+      blinkTimer: 0,
+      nextBlink: 2.8,
+      docked: false,
+      splashFinished: false,
+      prefetchedGreetingUrl: null,
+      resizeObserver: null,
+    };
+
+    function init3DRobotAssistant() {
+      if (zeiaBot3D.initialized || typeof THREE === 'undefined') return;
+      const wrap = document.getElementById('zeiaRobotCanvasWrap');
+      if (!wrap) return;
+
+      const w = wrap.clientWidth || 260;
+      const h = wrap.clientHeight || 260;
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(32, w / h, 0.1, 100);
+      camera.position.set(0, 0.15, 5.1);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(w, h);
+      renderer.setClearColor(0x000000, 0);
+      if (THREE.sRGBEncoding) renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      wrap.innerHTML = '';
+      wrap.appendChild(renderer.domElement);
+
+      // ---- 3-POINT STUDIO LIGHTING FOR TRUE 3D CERAMIC DEPTH ----
+      // Subtle ambient base + sky/ground hemisphere bounce
+      scene.add(new THREE.HemisphereLight(0xf8fafc, 0xcbd5e1, 0.55));
+      // 1. Key Light (crisp warm-white specular highlight from top-right-front)
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.2);
+      keyLight.position.set(3.8, 5.2, 4.8);
+      scene.add(keyLight);
+      // 2. Fill Light (cool soft fill from left-front to sculpt smooth 3D curvature)
+      const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.62);
+      fillLight.position.set(-4.2, 1.4, 3.6);
+      scene.add(fillLight);
+      // 3. Rim Lights (vibrant emerald edge highlight + electric blue counter-rim)
+      const rimEmerald = new THREE.PointLight(0x10b981, 2.1, 12);
+      rimEmerald.position.set(-2.6, 1.1, -1.8);
+      scene.add(rimEmerald);
+      const rimBlue = new THREE.PointLight(0x2563eb, 1.4, 12);
+      rimBlue.position.set(2.8, -1.2, -1.6);
+      scene.add(rimBlue);
+
+      // ---- MATERIALS (GLOSSY WHITE CERAMIC + CURVED DARK GLASS VISOR) ----
+      const ceramicMat = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.12,
+        metalness: 0.06,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.07,
+        reflectivity: 0.95,
+      });
+      const brushedSilverMat = new THREE.MeshStandardMaterial({
+        color: 0xdbe2ea,
+        roughness: 0.24,
+        metalness: 0.58,
+      });
+      const visorGlassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x070e1c,
+        roughness: 0.04,
+        metalness: 0.32,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+      });
+      const emeraldGlowMat = new THREE.MeshStandardMaterial({
+        color: 0x34d399,
+        emissive: 0x10b981,
+        emissiveIntensity: 0.95,
+        roughness: 0.15,
+      });
+      const eyeGlowMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
+      const pupilGlowMat = new THREE.MeshBasicMaterial({ color: 0xecfdf5 });
+
+      const rootGroup = new THREE.Group();
+      scene.add(rootGroup);
+
+      // ---- FUTURISTIC ARMLESS FLOATING CAPSULE / SPHERE POD ----
+      const podGroup = new THREE.Group();
+      podGroup.position.set(0, 0.18, 0);
+      rootGroup.add(podGroup);
+
+      // High-resolution sculptural ceramic main shell (seamless stylized sphere-capsule)
+      const mainShell = new THREE.Mesh(new THREE.SphereGeometry(0.96, 64, 48), ceramicMat);
+      mainShell.scale.set(1.04, 1.08, 0.94);
+      podGroup.add(mainShell);
+
+      // Sleek metallic trim band curving around the lower chassis for crisp 3D depth
+      const chassisTrim = new THREE.Mesh(new THREE.TorusGeometry(0.77, 0.036, 18, 64), brushedSilverMat);
+      chassisTrim.rotation.x = Math.PI / 2;
+      chassisTrim.position.set(0, -0.62, 0);
+      podGroup.add(chassisTrim);
+
+      // Subtle glowing emerald propulsion core tucked beneath the capsule
+      const baseEmitter = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.18, 0.12, 36),
+        new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x059669, emissiveIntensity: 0.85, roughness: 0.2 })
+      );
+      baseEmitter.position.set(0, -1.0, 0);
+      podGroup.add(baseEmitter);
+
+      // Minimalist flushed side acoustic rings (sleek, no arms)
+      [-0.98, 0.98].forEach((sideX) => {
+        const acousticRing = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.024, 14, 32), brushedSilverMat);
+        acousticRing.rotation.y = Math.PI / 2;
+        acousticRing.position.set(sideX, 0.08, 0.02);
+        podGroup.add(acousticRing);
+
+        const glowAccent = new THREE.Mesh(
+          new THREE.TorusGeometry(0.11, 0.014, 10, 24),
+          new THREE.MeshBasicMaterial({ color: sideX < 0 ? 0x10b981 : 0x3b82f6, transparent: true, opacity: 0.85 })
+        );
+        glowAccent.rotation.y = Math.PI / 2;
+        glowAccent.position.set(sideX + (sideX < 0 ? -0.015 : 0.015), 0.08, 0.02);
+        podGroup.add(glowAccent);
+      });
+
+      // Subtle top crown status jewel (flush minimal sensor)
+      const crownRing = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.022, 12, 32), brushedSilverMat);
+      crownRing.rotation.x = Math.PI / 2;
+      crownRing.position.set(0, 1.03, -0.02);
+      podGroup.add(crownRing);
+      const crownOrb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 24, 18), emeraldGlowMat);
+      crownOrb.scale.set(1.1, 0.55, 1.1);
+      crownOrb.position.set(0, 1.045, -0.02);
+      podGroup.add(crownOrb);
+
+      // Curved Dark Glass Visor seamlessly nested into front of capsule
+      const visor = new THREE.Mesh(new THREE.SphereGeometry(0.84, 48, 36), visorGlassMat);
+      visor.scale.set(0.98, 0.72, 0.44);
+      visor.position.set(0, 0.1, 0.54);
+      podGroup.add(visor);
+
+      // Subtle metallic visor bezel ring
+      const visorRim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.75, 0.018, 12, 56),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35 })
+      );
+      visorRim.scale.set(1.06, 0.78, 1);
+      visorRim.position.set(0, 0.1, 0.72);
+      podGroup.add(visorRim);
+
+      // Expressive Luminous Eyes (blink naturally + track mouse cursor)
+      const eyeGroupL = new THREE.Group();
+      eyeGroupL.position.set(-0.29, 0.22, 0.89);
+      const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.115, 24, 18), eyeGlowMat);
+      leftEye.scale.set(1.12, 1.2, 0.3);
+      eyeGroupL.add(leftEye);
+      const leftPupil = new THREE.Mesh(new THREE.SphereGeometry(0.048, 16, 14), pupilGlowMat);
+      leftPupil.position.set(0.02, 0.025, 0.032);
+      eyeGroupL.add(leftPupil);
+      podGroup.add(eyeGroupL);
+
+      const eyeGroupR = new THREE.Group();
+      eyeGroupR.position.set(0.29, 0.22, 0.89);
+      const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.115, 24, 18), eyeGlowMat);
+      rightEye.scale.set(1.12, 1.2, 0.3);
+      eyeGroupR.add(rightEye);
+      const rightPupil = new THREE.Mesh(new THREE.SphereGeometry(0.048, 16, 14), pupilGlowMat);
+      rightPupil.position.set(0.02, 0.025, 0.032);
+      eyeGroupR.add(rightPupil);
+      podGroup.add(eyeGroupR);
+
+      // Luminous Voice Wave / Mouth inside the Visor (9 sleek bars)
+      const mouthBars = [];
+      const barCount = 9;
+      for (let i = 0; i < barCount; i++) {
+        const norm = (i - (barCount - 1) / 2) / ((barCount - 1) / 2); // -1 .. +1
+        const barMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x34d399 : 0x38bdf8 });
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.048, 0.03), barMat);
+        const smileY = -0.11 + (norm * norm) * 0.05;
+        bar.position.set(norm * 0.29, smileY, 0.905 - Math.abs(norm) * 0.04);
+        bar.userData = { baseY: smileY, norm, idx: i };
+        podGroup.add(bar);
+        mouthBars.push(bar);
+      }
+
+      // ---- TWO FINE HOLOGRAPHIC RINGS FLOATING & ROTATING AROUND BASE ----
+      const holoOrbitGroup = new THREE.Group();
+      holoOrbitGroup.position.set(0, -1.06, 0);
+      rootGroup.add(holoOrbitGroup);
+
+      // Inner Holographic Ring (Emerald)
+      const holoRingInner = new THREE.Group();
+      const innerTorus = new THREE.Mesh(
+        new THREE.TorusGeometry(0.76, 0.017, 14, 72),
+        new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.78 })
+      );
+      innerTorus.rotation.x = Math.PI / 2;
+      holoRingInner.add(innerTorus);
+      const innerNode = new THREE.Mesh(
+        new THREE.SphereGeometry(0.045, 14, 14),
+        new THREE.MeshBasicMaterial({ color: 0x6ee7b7 })
+      );
+      innerNode.position.set(0.76, 0, 0);
+      holoRingInner.add(innerNode);
+      holoRingInner.rotation.x = 0.22;
+      holoOrbitGroup.add(holoRingInner);
+
+      // Outer Holographic Ring (Electric Blue, counter-tilted & counter-rotating)
+      const holoRingOuter = new THREE.Group();
+      const outerTorus = new THREE.Mesh(
+        new THREE.TorusGeometry(1.06, 0.014, 14, 84),
+        new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.58 })
+      );
+      outerTorus.rotation.x = Math.PI / 2;
+      holoRingOuter.add(outerTorus);
+      const outerNodeA = new THREE.Mesh(
+        new THREE.SphereGeometry(0.04, 14, 14),
+        new THREE.MeshBasicMaterial({ color: 0x93c5fd })
+      );
+      outerNodeA.position.set(-1.06, 0, 0);
+      holoRingOuter.add(outerNodeA);
+      const outerNodeB = new THREE.Mesh(
+        new THREE.SphereGeometry(0.032, 14, 14),
+        new THREE.MeshBasicMaterial({ color: 0x34d399 })
+      );
+      outerNodeB.position.set(1.06, 0, 0);
+      holoRingOuter.add(outerNodeB);
+      holoRingOuter.rotation.x = -0.26;
+      holoRingOuter.rotation.z = 0.14;
+      holoOrbitGroup.add(holoRingOuter);
+
+      Object.assign(zeiaBot3D, {
+        initialized: true,
+        scene,
+        camera,
+        renderer,
+        clock: new THREE.Clock(),
+        rootGroup,
+        podGroup,
+        leftEye: eyeGroupL,
+        rightEye: eyeGroupR,
+        leftPupil,
+        rightPupil,
+        mouthBars,
+        holoRingInner,
+        holoRingOuter,
+        holoOrbitGroup,
+        crownOrb,
+        greetUntil: performance.now() + 4200,
+      });
+
+      // Global smooth cursor tracking
+      window.addEventListener('mousemove', (e) => {
+        zeiaBot3D.mouseX = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
+        zeiaBot3D.mouseY = -((e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1);
+      }, { passive: true });
+
+      window.addEventListener('resize', () => {
+        syncSplashBotPosition();
+        resizeZeiaRobotRenderer();
+      });
+      if (typeof ResizeObserver !== 'undefined') {
+        zeiaBot3D.resizeObserver = new ResizeObserver(() => resizeZeiaRobotRenderer());
+        zeiaBot3D.resizeObserver.observe(wrap);
+      }
+
+      syncSplashBotPosition();
+      requestAnimationFrame(() => {
+        syncSplashBotPosition();
+        resizeZeiaRobotRenderer();
+      });
+      animateZeiaRobot3D();
+    }
+
+    function syncSplashBotPosition() {
+      if (zeiaBot3D.splashFinished || zeiaBot3D.docked) return;
+      const carrier = document.getElementById('zeiaRobotCarrier');
+      const splashSlot = document.getElementById('splashBotSlot');
+      if (!carrier || !splashSlot) return;
+      const r = splashSlot.getBoundingClientRect();
+      if (r.width > 40 && r.height > 40) {
+        carrier.classList.add('splash-snapped');
+        carrier.style.left = `${r.left}px`;
+        carrier.style.top = `${r.top}px`;
+        carrier.style.width = `${r.width}px`;
+        carrier.style.height = `${r.height}px`;
+        carrier.style.transform = 'none';
+      }
+    }
+
+    function resizeZeiaRobotRenderer() {
+      if (!zeiaBot3D.initialized) return;
+      const wrap = document.getElementById('zeiaRobotCanvasWrap');
+      if (!wrap) return;
+      const w = wrap.clientWidth;
+      const h = wrap.clientHeight;
+      if (!w || !h) return;
+      zeiaBot3D.camera.aspect = w / h;
+      zeiaBot3D.camera.updateProjectionMatrix();
+      zeiaBot3D.renderer.setSize(w, h);
+    }
+
+    function animateZeiaRobot3D() {
+      requestAnimationFrame(animateZeiaRobot3D);
+      if (!zeiaBot3D.initialized) return;
+
+      const dt = Math.min(zeiaBot3D.clock.getDelta(), 0.05);
+      const t = zeiaBot3D.clock.elapsedTime;
+      const now = performance.now();
+      const isGreeting = now < zeiaBot3D.greetUntil;
+
+      // Smooth weightless levitation
+      zeiaBot3D.rootGroup.position.y = Math.sin(t * 2.1) * 0.09;
+
+      // Two holographic rings gently counter-rotating around the base
+      const ringSpeedBoost = state.isSpeaking ? 1.85 : (isGreeting ? 1.55 : 1.0);
+      zeiaBot3D.holoRingInner.rotation.y += dt * 1.05 * ringSpeedBoost;
+      zeiaBot3D.holoRingInner.rotation.x = 0.22 + Math.sin(t * 1.4) * 0.07;
+      zeiaBot3D.holoRingOuter.rotation.y -= dt * 0.72 * ringSpeedBoost;
+      zeiaBot3D.holoRingOuter.rotation.z = 0.14 + Math.cos(t * 1.1) * 0.08;
+      zeiaBot3D.holoOrbitGroup.position.y = -1.06 - Math.sin(t * 2.1) * 0.03;
+
+      // Front greeting nod & smooth cursor tracking
+      let targetRotY = zeiaBot3D.mouseX * 0.34;
+      let targetRotX = -zeiaBot3D.mouseY * 0.2;
+      let targetRotZ = Math.sin(t * 1.3) * 0.025;
+
+      if (isGreeting && !zeiaBot3D.docked) {
+        // Warm front-facing greeting nod while welcoming the user
+        targetRotY = Math.sin(t * 2.4) * 0.14 + zeiaBot3D.mouseX * 0.12;
+        targetRotX = Math.sin(t * 3.8) * 0.1 + 0.04;
+        targetRotZ = Math.sin(t * 2.4) * 0.055;
+      }
+
+      zeiaBot3D.podGroup.rotation.y += (targetRotY - zeiaBot3D.podGroup.rotation.y) * 0.085;
+      zeiaBot3D.podGroup.rotation.x += (targetRotX - zeiaBot3D.podGroup.rotation.x) * 0.085;
+      zeiaBot3D.podGroup.rotation.z += (targetRotZ - zeiaBot3D.podGroup.rotation.z) * 0.085;
+
+      // Expressive pupil tracking inside eyes
+      const px = zeiaBot3D.mouseX * 0.032;
+      const py = zeiaBot3D.mouseY * 0.026;
+      zeiaBot3D.leftPupil.position.x = 0.012 + px;
+      zeiaBot3D.leftPupil.position.y = 0.016 + py;
+      zeiaBot3D.rightPupil.position.x = 0.012 + px;
+      zeiaBot3D.rightPupil.position.y = 0.016 + py;
+
+      // Natural blinking
+      zeiaBot3D.blinkTimer += dt;
+      let eyeScaleY = 1.0;
+      if (zeiaBot3D.blinkTimer > zeiaBot3D.nextBlink) {
+        const progress = (zeiaBot3D.blinkTimer - zeiaBot3D.nextBlink) / 0.14;
+        if (progress < 1) {
+          eyeScaleY = Math.max(0.1, Math.abs(Math.cos(progress * Math.PI)));
+        } else {
+          zeiaBot3D.blinkTimer = 0;
+          zeiaBot3D.nextBlink = 2.4 + Math.random() * 2.6;
+        }
+      }
+      zeiaBot3D.leftEye.scale.y = eyeScaleY;
+      zeiaBot3D.rightEye.scale.y = eyeScaleY;
+
+      // Top crown status jewel glow
+      const crownMat = zeiaBot3D.crownOrb.material;
+      if (state.isListening) {
+        crownMat.color.setHex(0xf43f5e);
+        crownMat.emissive.setHex(0xe11d48);
+        crownMat.emissiveIntensity = 1.1 + Math.sin(t * 9) * 0.4;
+      } else if (state.isSpeaking) {
+        crownMat.color.setHex(0x38bdf8);
+        crownMat.emissive.setHex(0x10b981);
+        crownMat.emissiveIntensity = 1.2 + Math.sin(t * 11) * 0.35;
+      } else {
+        crownMat.color.setHex(0x34d399);
+        crownMat.emissive.setHex(0x10b981);
+        crownMat.emissiveIntensity = 0.72 + Math.sin(t * 2.5) * 0.2;
+      }
+
+      // Luminous Voice Wave inside Visor — animates smoothly ONLY while speaking
+      zeiaBot3D.mouthBars.forEach((bar) => {
+        const { baseY, norm, idx } = bar.userData;
+        if (state.isSpeaking) {
+          const envelope = 1.0 - Math.abs(norm) * 0.48;
+          const wave = 0.5 + Math.abs(Math.sin(t * 15.0 + idx * 0.95)) * 2.55 * envelope
+                     + Math.abs(Math.cos(t * 9.5 + idx * 0.65)) * 0.95 * envelope;
+          bar.scale.y += (wave - bar.scale.y) * 0.34;
+          bar.position.y = -0.105;
+          bar.material.color.setHex(idx % 2 === 0 ? 0x34d399 : 0x38bdf8);
+        } else {
+          bar.scale.y += (0.62 - bar.scale.y) * 0.18;
+          bar.position.y += (baseY - bar.position.y) * 0.18;
+          bar.material.color.setHex(0x34d399);
+        }
+      });
+
+      zeiaBot3D.renderer.render(zeiaBot3D.scene, zeiaBot3D.camera);
+    }
+
+    // ---- INTRO SPLASH GREETING + 2 CLEAR CHOICES (UPLOAD OR DEMO) ----
+    async function runIntroGreeting() {
+      zeiaBot3D.greetUntil = performance.now() + 5500;
+      zeiaBot3D.greetingAutoPlayed = false;
+
+      // 1. Pre-fetch warm neural voice greeting from POST /tts
+      try {
+        const res = await fetch('/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ texto: limpiarTextoParaVoz(GREETING_TEXT), voz: 'es-MX-DaliaNeural', velocidad: '+0%' }),
+        });
+        if (res.ok) {
+          const blob = await res.blob();
+          zeiaBot3D.prefetchedGreetingUrl = URL.createObjectURL(blob);
+        }
+      } catch (_) {
+        zeiaBot3D.prefetchedGreetingUrl = null;
+      }
+
+      if (zeiaBot3D.splashFinished) return;
+
+      // 2. Attempt automatic greeting audio while user sees the 2 clear buttons
+      if (zeiaBot3D.prefetchedGreetingUrl) {
+        const audio = new Audio(zeiaBot3D.prefetchedGreetingUrl);
+        audio.onplay = () => {
+          zeiaBot3D.greetingAutoPlayed = true;
+          setRobotSpeakingState(true, 'Zeia te da la bienvenida...');
+        };
+        audio.onended = () => {
+          state.currentAudio = null;
+          setRobotSpeakingState(false);
+        };
+        audio.onerror = () => {
+          state.currentAudio = null;
+          setRobotSpeakingState(false);
+        };
+
+        try {
+          state.currentAudio = audio;
+          await audio.play();
+        } catch (_) {
+          // Autoplay blocked by browser policy; user gesture on either button can play greeting
+          state.currentAudio = null;
+          setRobotSpeakingState(false);
+        }
+      }
+    }
+
+    async function handleSplashChoice(choice) {
+      const btnUpload = document.getElementById('btnSplashUpload');
+      const btnDemo = document.getElementById('btnSplashDemo');
+      if (btnUpload) btnUpload.disabled = true;
+      if (btnDemo) btnDemo.disabled = true;
+      zeiaBot3D.greetUntil = performance.now() + 3000;
+
+      // For "Explorar Demo Cargada", play greeting smoothly on user click if autoplay was blocked
+      if (choice === 'demo' && !zeiaBot3D.greetingAutoPlayed && state.voiceEnabled) {
+        if (zeiaBot3D.prefetchedGreetingUrl) {
+          try {
+            stopSpeaking();
+            const audio = new Audio(zeiaBot3D.prefetchedGreetingUrl);
+            state.currentAudio = audio;
+            audio.onplay = () => setRobotSpeakingState(true, 'Zeia te da la bienvenida...');
+            audio.onended = () => { state.currentAudio = null; setRobotSpeakingState(false); };
+            audio.onerror = () => { state.currentAudio = null; setRobotSpeakingState(false); };
+            await audio.play();
+          } catch (_) {
+            speakFallbackBrowser(limpiarTextoParaVoz(GREETING_TEXT));
+          }
+        } else {
+          speakText(GREETING_TEXT);
+        }
+      }
+
+      // Close splash smoothly; if user chose "upload", immediately open the "Cargar Nueva Empresa" modal
+      finishIntroSplash(choice === 'upload', () => {
+        if (choice === 'upload') {
+          openUploadModal();
+        }
+      });
+    }
+
+    function finishIntroSplash(stopAudio = false, onDone = null) {
+      if (zeiaBot3D.splashFinished) return;
+      zeiaBot3D.splashFinished = true;
+      try { sessionStorage.setItem('zeia_splash_passed', '1'); } catch (_) {}
+      if (stopAudio) stopSpeaking();
+
+      const splash = document.getElementById('zeiaIntroSplash');
+      const carrier = document.getElementById('zeiaRobotCarrier');
+      const slot = document.getElementById('zeiaSidebarStageSlot');
+      const isDesktop = window.innerWidth >= 1024;
+
+      splash?.classList.add('fade-out');
+
+      if (carrier && slot && isDesktop) {
+        carrier.classList.remove('splash-snapped');
+        void carrier.offsetWidth; // Force reflow so smooth CSS glide plays from exact splash slot
+        const rect = slot.getBoundingClientRect();
+        if (rect.width > 40 && rect.height > 40) {
+          carrier.style.left = `${rect.left}px`;
+          carrier.style.top = `${rect.top}px`;
+          carrier.style.width = `${rect.width}px`;
+          carrier.style.height = `${rect.height}px`;
+          carrier.style.transform = 'none';
+        }
+
+        if (typeof onDone === 'function') setTimeout(onDone, 260);
+        setTimeout(() => {
+          dockRobotIntoSidebar();
+          splash?.remove();
+          resize3DRenderer();
+        }, 880);
+      } else {
+        // Mobile/tablet: dock cleanly right away into the full-width ZEIA section below the map
+        dockRobotIntoSidebar();
+        if (typeof onDone === 'function') setTimeout(onDone, 220);
+        setTimeout(() => {
+          splash?.remove();
+          resize3DRenderer();
+          resizeZeiaRobotRenderer();
+        }, 550);
+      }
+    }
+
+    function dockRobotIntoSidebar() {
+      if (zeiaBot3D.docked) return;
+      const carrier = document.getElementById('zeiaRobotCarrier');
+      const slot = document.getElementById('zeiaSidebarStageSlot');
+      if (!carrier || !slot) return;
+      zeiaBot3D.docked = true;
+      carrier.classList.add('docked-in-panel');
+      carrier.removeAttribute('style');
+      slot.appendChild(carrier);
+      carrier.style.cursor = 'pointer';
+      carrier.title = 'Soy Zeia, tu asistente de ahorro energético';
+      carrier.onclick = () => { zeiaBot3D.greetUntil = performance.now() + 2000; };
+      requestAnimationFrame(() => resizeZeiaRobotRenderer());
+    }
+
+    // ---- STRICT TEXT-TO-SPEECH CLEANER (ZEIA -> Zeia, HORARIOS, SIN SÍMBOLOS) ----
+    function limpiarTextoParaVoz(texto) {
+      let s = String(texto || '');
+      try { s = s.replace(/[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F]/gu, ''); }
+      catch (_) { s = s.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, ''); }
+
+      s = s
+        .replace(/```[\s\S]*?```/g, ' ')
+        .replace(/\*\*(.*?)\*\*/g, '$1')
+        .replace(/\*(.*?)\*/g, '$1')
+        .replace(/_(.*?)_/g, '$1')
+        .replace(/`([^`]*)`/g, '$1')
+        .replace(/[#*_`~]/g, '')
+        // Pronounce "ZEIA" fluidly as a name, never spelled out
+        .replace(/\bZEIA\b/g, 'Zeia')
+        // Convert time ranges BEFORE stripping dashes/parentheses
+        .replace(/(?:\(\s*)?(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})(?:\s*\))?/g, (_, h1Raw, m1Raw, h2Raw, m2Raw) => {
+          const h1 = parseInt(h1Raw, 10), m1 = parseInt(m1Raw, 10);
+          const h2 = parseInt(h2Raw, 10), m2 = parseInt(m2Raw, 10);
+          if (h1 === 0 && m1 === 0 && h2 === 6 && m2 === 0) {
+            return ' de medianoche a seis de la mañana ';
+          }
+          const ini = m1 ? `${h1} y ${m1}` : `${h1}`;
+          const fin = m2 ? `${h2} y ${m2}` : `${h2}`;
+          return ` de ${ini} a ${fin} horas `;
+        })
+        // Line breaks & bullet lists become smooth pauses
+        .replace(/^\s*[-•–—·]+\s+/gm, '')
+        .replace(/\r?\n+/g, ', ')
+        // Numbers with thousands commas: 12,450 -> 12450
+        .replace(/(\d),(\d{3})\b/g, '$1$2')
+        .replace(/(\d),(\d{3})\b/g, '$1$2')
+        // Natural units & technical abbreviations
+        .replace(/Climatizaci[oó]n\s*\/\s*HVAC/gi, 'climatización')
+        .replace(/HVAC\s*\/\s*Climatizaci[oó]n/gi, 'climatización')
+        .replace(/kW\s*\/\s*h/gi, 'kilovatios hora')
+        .replace(/\bkWh\b/gi, 'kilovatios hora')
+        .replace(/\bMWh\b/gi, 'megavatios hora')
+        .replace(/\bkVArh\b/gi, 'kilovoltiamperios reactivos hora')
+        .replace(/\bkVAr\b/gi, 'kilovoltiamperios reactivos')
+        .replace(/\bkW\b/gi, 'kilovatios')
+        .replace(/\bHVAC\b/gi, 'climatización')
+        .replace(/(^|\s)S\/\.\s*/g, '$1soles ')
+        .replace(/(^|\s)S\/\s*/g, '$1soles ')
+        .replace(/US\$\s*/gi, 'dólares ')
+        .replace(/\bUSD\s*/gi, 'dólares ')
+        .replace(/\$\s*/g, 'dólares ')
+        .replace(/%/g, ' por ciento')
+        .replace(/cos\s*φ/gi, 'factor de potencia')
+        .replace(/\bFP\s*=/gi, 'factor de potencia igual a ')
+        .replace(/\bFP\b/g, 'factor de potencia')
+        .replace(/\/\s*mes\b/gi, ' al mes')
+        .replace(/\/\s*a[ñn]o\b/gi, ' al año')
+        .replace(/\/\s*d[ií]a\b/gi, ' al día')
+        .replace(/\/\s*h(?:ora)?\b/gi, ' por hora')
+        // Remove dashes without breaking rhythm
+        .replace(/\s*[—–]\s*/g, ', ')
+        .replace(/\s+-\s+/g, ', ')
+        .replace(/([A-Za-zÁÉÍÓÚáéíóúñÑ])\s*-\s*([A-Za-zÁÉÍÓÚáéíóúñÑ])/g, '$1 $2')
+        // Remove arrows, pipes, stray parentheses, brackets, slashes
+        .replace(/→|->|=>|\|/g, ', ')
+        .replace(/\(\s*\)/g, ' ')
+        .replace(/[()[\]{}]/g, ' ')
+        .replace(/\s*\/\s*/g, ' y ')
+        .replace(/[·•]/g, ', ')
+        .replace(/-/g, ' ')
+        // Collapse repeated punctuation & stray periods
+        .replace(/\.{2,}/g, ', ')
+        .replace(/([,;!?])\1+/g, '$1')
+        .replace(/\.\s*,/g, ',')
+        .replace(/,\s*\./g, '.')
+        .replace(/\s*,\s*,+/g, ', ')
+        .replace(/\s+([,.;:!?])/g, '$1')
+        .replace(/^[\s,.;:-]+|[\s,;:-]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      return s;
+    }
+
+    function setRobotSpeakingState(active, label = 'ZEIA está hablando...') {
+      state.isSpeaking = active;
+      const stage = document.getElementById('zeiaSidebarStageSlot');
+      const strip = document.getElementById('voiceStatusStrip');
+      const sub = document.getElementById('zeiaStatusSubtitle');
+
+      stage?.classList.toggle('speaking', active);
+      if (active) {
+        strip?.classList.remove('hidden');
+        document.getElementById('voiceStatusText').innerHTML =
+          `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>${escapeHtml(label)}`;
+        if (sub) sub.textContent = 'Hablando con voz neuronal cálida...';
+      } else if (!state.isListening) {
+        strip?.classList.add('hidden');
+        if (sub) sub.textContent = 'Voz neuronal natural · Listo para ayudarte';
+      }
+    }
+
+    function stopSpeaking() {
+      if (state.currentAudio) {
+        try { state.currentAudio.pause(); state.currentAudio.currentTime = 0; } catch (_) {}
+        state.currentAudio = null;
+      }
+      if (state.currentAudioUrl) {
+        URL.revokeObjectURL(state.currentAudioUrl);
+        state.currentAudioUrl = null;
+      }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      setRobotSpeakingState(false);
+    }
+
+    function speakFallbackBrowser(limpio) {
+      if (!('speechSynthesis' in window) || !limpio) return;
+      const voices = window.speechSynthesis.getVoices() || [];
+      const spanish = voices.filter(v => /^es\b/i.test(v.lang) || /spanish|español/i.test(v.name));
+      const best =
+        spanish.find(v => /dalia|camila/i.test(v.name)) ||
+        spanish.find(v => /natural/i.test(v.name)) ||
+        spanish.find(v => /google\s+español/i.test(v.name)) ||
+        spanish.find(v => /(sabina|helena)/i.test(v.name)) ||
+        spanish.find(v => /^es-(MX|PE)/i.test(v.lang)) ||
+        spanish[0];
+
+      const u = new SpeechSynthesisUtterance(limpio);
+      if (best) { u.voice = best; u.lang = best.lang; } else { u.lang = 'es-MX'; }
+      u.rate = 1.0; u.pitch = 1.04;
+      u.onstart = () => setRobotSpeakingState(true, 'Reproduciendo voz local...');
+      u.onend = () => setRobotSpeakingState(false);
+      u.onerror = () => setRobotSpeakingState(false);
+      window.speechSynthesis.speak(u);
+    }
+
+    async function speakText(text) {
+      if (!state.voiceEnabled) return;
+      stopSpeaking();
+      const limpio = limpiarTextoParaVoz(text);
+      if (!limpio) return;
+
+      // Primary: Warm Human Neural Voice via POST /tts (edge-tts -> MP3)
+      try {
+        setRobotSpeakingState(true, 'Generando voz cálida...');
+        const res = await fetch('/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ texto: limpio, voz: 'es-MX-DaliaNeural', velocidad: '+0%' }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const blob = await res.blob();
+        if (!state.voiceEnabled) { setRobotSpeakingState(false); return; }
+
+        const url = URL.createObjectURL(blob);
+        state.currentAudioUrl = url;
+        const audio = new Audio(url);
+        state.currentAudio = audio;
+
+        audio.onplay = () => setRobotSpeakingState(true, 'ZEIA está hablando...');
+        audio.onended = () => stopSpeaking();
+        audio.onerror = () => { stopSpeaking(); speakFallbackBrowser(limpio); };
+
+        await audio.play();
+      } catch (_) {
+        // Automatic fallback to browser SpeechSynthesis if offline/blocked
+        setRobotSpeakingState(false);
+        if (state.voiceEnabled) speakFallbackBrowser(limpio);
+      }
+    }
+
+    function toggleVoiceOutput() {
+      state.voiceEnabled = !state.voiceEnabled;
+      document.getElementById('iconVoiceOn').classList.toggle('hidden', !state.voiceEnabled);
+      document.getElementById('iconVoiceOff').classList.toggle('hidden', state.voiceEnabled);
+      document.getElementById('voiceToggleLabel').textContent = state.voiceEnabled ? 'Voz' : 'Mudo';
+      if (!state.voiceEnabled) stopSpeaking();
+    }
+
+    function toggleMicrophone() {
+      if (state.isListening) { stopMicrophone(); return; }
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        appendChatBubble('assistant', 'Tu navegador no soporta micrófono por voz. Puedes escribir tu consulta o usar Chrome / Edge.');
+        return;
+      }
+
+      stopSpeaking();
+      const rec = new SpeechRec();
+      rec.lang = 'es-PE';
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      state.recognition = rec;
+
+      const micBtn = document.getElementById('chatMicBtn');
+      const stage = document.getElementById('zeiaSidebarStageSlot');
+      const strip = document.getElementById('voiceStatusStrip');
+      const input = document.getElementById('chatInput');
+      let finalTranscript = '';
+
+      rec.onstart = () => {
+        state.isListening = true;
+        stage?.classList.add('listening');
+        micBtn.classList.add('bg-rose-600', 'text-white', 'border-rose-600');
+        micBtn.classList.remove('bg-slate-100', 'text-slate-700');
+        strip.classList.remove('hidden');
+        document.getElementById('voiceStatusText').innerHTML =
+          '<span class="w-2 h-2 rounded-full bg-rose-500"></span>Escuchando... habla ahora';
+        document.getElementById('zeiaStatusSubtitle').textContent = 'Escuchando micrófono...';
+      };
+
+      rec.onresult = (event) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const t = event.results[i][0].transcript;
+          if (event.results[i].isFinal) finalTranscript += t;
+          else interim += t;
+        }
+        input.value = (finalTranscript || interim).trim();
+      };
+
+      rec.onerror = (event) => {
+        stopMicrophone();
+        if (event.error === 'not-allowed') {
+          appendChatBubble('assistant', 'Permiso de micrófono denegado. Habilítalo en tu navegador para hablar con ZEIA.');
+        }
+      };
+
+      rec.onend = () => {
+        const spoken = (finalTranscript || input.value || '').trim();
+        stopMicrophone();
+        if (spoken) { input.value = ''; sendChatQuestion(spoken); }
+      };
+
+      try { rec.start(); } catch (_) { stopMicrophone(); }
+    }
+
+    function stopMicrophone() {
+      state.isListening = false;
+      if (state.recognition) { try { state.recognition.stop(); } catch (_) {} state.recognition = null; }
+      document.getElementById('zeiaSidebarStageSlot')?.classList.remove('listening');
+      const micBtn = document.getElementById('chatMicBtn');
+      micBtn?.classList.remove('bg-rose-600', 'text-white', 'border-rose-600');
+      micBtn?.classList.add('bg-slate-100', 'text-slate-700');
+      if (!state.isSpeaking) {
+        document.getElementById('voiceStatusStrip')?.classList.add('hidden');
+        document.getElementById('zeiaStatusSubtitle').textContent = 'Voz neuronal natural · Listo para ayudarte';
+      }
+    }
+
+    // =========================================================================
+    // CHAT UI & POST /chat
+    // =========================================================================
+    function formatChatMarkdown(rawText) {
+      const escaped = escapeHtml(rawText || '');
+      const lines = escaped.split(/\r?\n/);
+      let html = '';
+      let inList = false;
+      for (const line of lines) {
+        const trimmed = line.trim();
+        const formatted = trimmed
+          .replace(/\*\*(.+?)\*\*/g, '<strong class="font-bold text-slate-900">$1</strong>')
+          .replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-slate-200/80 text-[11px] font-mono text-blue-900">$1</code>')
+          .replace(/_(.+?)_/g, '<em class="italic">$1</em>');
+        if (/^[-•]\s+/.test(trimmed)) {
+          if (!inList) { html += '<ul class="list-disc pl-4 space-y-1 my-1">'; inList = true; }
+          html += `<li>${formatted.replace(/^[-•]\s+/, '')}</li>`;
+        } else {
+          if (inList) { html += '</ul>'; inList = false; }
+          if (trimmed === '') html += '<div class="h-1"></div>';
+          else html += `<p class="leading-relaxed">${formatted}</p>`;
+        }
+      }
+      if (inList) html += '</ul>';
+      return html;
+    }
+
+    function syncChatRoleAndWelcome() {
+      const roleEl = document.getElementById('chatRoleBadge');
+      if (roleEl) {
+        if (state.mode === 'ingeniero') {
+          roleEl.textContent = 'Técnica';
+          roleEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200';
+        } else {
+          roleEl.textContent = 'Ejecutiva';
+          roleEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200';
+        }
+      }
+      const msgBox = document.getElementById('chatMessages');
+      if (msgBox && msgBox.children.length === 0) appendWelcomeMessage();
+    }
+
+    function appendWelcomeMessage() {
+      const empresa = state.diagnostico?.metadata?.empresa || 'tu empresa';
+      appendChatBubble(
+        'assistant',
+        `Hola, soy **ZEIA**. Estoy revisando los datos de **${empresa}**. Haz clic en cualquier bloque del mapa o pregúntame cómo reducir tu factura.`,
+        { motor: 'sistema' }
+      );
+    }
+
+    function resetChatForNewCompany(empresaName) {
+      stopSpeaking();
+      state.chatHistory = [];
+      const msgBox = document.getElementById('chatMessages');
+      if (msgBox) msgBox.innerHTML = '';
+      appendChatBubble('assistant', `Datos actualizados para **${empresaName}**. Ya puedes consultarme sobre sus consumos y ahorros.`, { motor: 'sistema' });
+    }
+
+    function clearChatHistory() {
+      stopSpeaking();
+      state.chatHistory = [];
+      const msgBox = document.getElementById('chatMessages');
+      if (msgBox) msgBox.innerHTML = '';
+      appendWelcomeMessage();
+    }
+
+    function appendChatBubble(role, text, meta = {}) {
+      const box = document.getElementById('chatMessages');
+      if (!box) return;
+      const wrapper = document.createElement('div');
+      wrapper.className = `${role === 'user' ? 'flex justify-end' : 'flex justify-start'} fade-in-calm`;
+
+      if (role === 'user') {
+        wrapper.innerHTML = `<div class="max-w-[88%] rounded-2xl rounded-br-md px-3.5 py-2 bg-blue-600 text-white text-xs sm:text-[13px] shadow-sm leading-relaxed">${escapeHtml(text)}</div>`;
+      } else {
+        const bubble = document.createElement('div');
+        bubble.className = 'max-w-[94%] rounded-2xl rounded-bl-md px-3.5 py-2.5 bg-white border border-slate-200 text-slate-700 text-xs sm:text-[13px] shadow-sm';
+        bubble.innerHTML = formatChatMarkdown(text);
+
+        if (meta.motor && meta.motor !== 'sistema') {
+          const engineLabel = meta.motor === 'gemini' ? `Gemini (${meta.modelo || 'AI'})` : 'IA Local (TF-IDF)';
+          const footer = document.createElement('div');
+          footer.className = 'mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2 text-[10px] text-slate-400';
+          footer.innerHTML = `<span>${escapeHtml(engineLabel)}</span>`;
+          const replayBtn = document.createElement('button');
+          replayBtn.type = 'button';
+          replayBtn.className = 'text-emerald-700 hover:text-emerald-900 font-bold';
+          replayBtn.textContent = 'Escuchar';
+          replayBtn.onclick = () => { if (!state.voiceEnabled) toggleVoiceOutput(); speakText(text); };
+          footer.appendChild(replayBtn);
+          bubble.appendChild(footer);
+        }
+        wrapper.appendChild(bubble);
+      }
+      box.appendChild(wrapper);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function showChatTyping(show) {
+      const box = document.getElementById('chatMessages');
+      if (!box) return;
+      document.getElementById('chatTypingBubble')?.remove();
+      if (show) {
+        const el = document.createElement('div');
+        el.id = 'chatTypingBubble';
+        el.className = 'flex justify-start';
+        el.innerHTML = `<div class="rounded-2xl rounded-bl-md px-3.5 py-2 bg-white border border-slate-200 text-xs text-slate-500 flex items-center gap-2 shadow-sm"><span class="w-3.5 h-3.5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin"></span><span>Analizando datos...</span></div>`;
+        box.appendChild(el);
+        box.scrollTop = box.scrollHeight;
+      }
+    }
+
+    function askQuickQuestion(question) {
+      if (window.innerWidth < 1024) toggleMobilePanel(true);
+      sendChatQuestion(question);
+    }
+
+    function handleChatSubmit(event) {
+      event.preventDefault();
+      const input = document.getElementById('chatInput');
+      const q = (input.value || '').trim();
+      if (!q) return;
+      input.value = '';
+      sendChatQuestion(q);
+    }
+
+    const LOCAL_GEMINI_KEY_STORAGE = 'zeia_gemini_api_key';
+
+    function toggleGeminiKeyPanel(force = null) {
+      const panel = document.getElementById('geminiKeyPanel');
+      if (!panel) return;
+      const shouldOpen = force !== null ? force : panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !shouldOpen);
+      if (shouldOpen) {
+        const saved = localStorage.getItem(LOCAL_GEMINI_KEY_STORAGE) || '';
+        const inp = document.getElementById('geminiApiKeyInput');
+        if (inp) inp.value = saved;
+        updateGeminiKeyStatusText();
+      }
+    }
+
+    function updateGeminiKeyStatusText() {
+      const st = document.getElementById('geminiKeyStatus');
+      if (!st) return;
+      const hasKey = Boolean((localStorage.getItem(LOCAL_GEMINI_KEY_STORAGE) || '').trim());
+      st.textContent = hasKey
+        ? 'Clave personalizada guardada localmente en este navegador.'
+        : 'Si se deja vacía, ZEIA usa la clave del servidor o su IA local gratuita.';
+      st.className = hasKey ? 'text-[10px] font-semibold text-emerald-700 mt-1' : 'text-[10px] text-slate-500 mt-1';
+    }
+
+    function saveLocalGeminiKey() {
+      const val = (document.getElementById('geminiApiKeyInput')?.value || '').trim();
+      if (val) localStorage.setItem(LOCAL_GEMINI_KEY_STORAGE, val);
+      else localStorage.removeItem(LOCAL_GEMINI_KEY_STORAGE);
+      updateGeminiKeyStatusText();
+    }
+
+    function clearLocalGeminiKey() {
+      localStorage.removeItem(LOCAL_GEMINI_KEY_STORAGE);
+      const inp = document.getElementById('geminiApiKeyInput');
+      if (inp) inp.value = '';
+      updateGeminiKeyStatusText();
+    }
+
+    function renderChatSuggestions(suggestions, labelText = 'Sugerencias de ZEIA') {
+      if (!Array.isArray(suggestions) || !suggestions.length) return;
+      const lbl = document.getElementById('quickQuestionsLabel');
+      const box = document.getElementById('dynamicQuickQuestions');
+      if (!box) return;
+      if (lbl) lbl.textContent = labelText;
+      box.innerHTML = '';
+      suggestions.slice(0, 3).forEach((q) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'text-left text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 border border-slate-200 hover:border-emerald-300 text-slate-700 transition';
+        btn.textContent = q;
+        btn.onclick = () => askQuickQuestion(q);
+        box.appendChild(btn);
+      });
+    }
+
+    async function sendChatQuestion(question) {
+      if (state.chatBusy) return;
+      state.chatBusy = true;
+      stopSpeaking();
+
+      const sendBtn = document.getElementById('chatSendBtn');
+      const input = document.getElementById('chatInput');
+      if (sendBtn) sendBtn.disabled = true;
+      if (input) input.disabled = true;
+
+      appendChatBubble('user', question);
+      showChatTyping(true);
+
+      try {
+        const localApiKey = (localStorage.getItem(LOCAL_GEMINI_KEY_STORAGE) || '').trim();
+        const bodyPayload = {
+          pregunta: question,
+          rol: state.mode,
+          historial: state.chatHistory.slice(-6),
+        };
+        if (localApiKey) bodyPayload.api_key = localApiKey;
+
+        const res = await fetch('/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(bodyPayload),
+        });
+        const data = await res.json().catch(() => ({}));
+        showChatTyping(false);
+        if (!res.ok) throw new Error(data.detail || `Error HTTP ${res.status}`);
+
+        const reply = data.respuesta || 'No pude generar una respuesta.';
+        state.chatHistory.push({ role: 'user', content: question });
+        state.chatHistory.push({ role: 'assistant', content: reply });
+        appendChatBubble('assistant', reply, { motor: data.motor, modelo: data.modelo, rol: data.rol });
+
+        if (Array.isArray(data.sugerencias) && data.sugerencias.length > 0) {
+          renderChatSuggestions(data.sugerencias, 'Preguntas sugeridas');
+        }
+
+        if (state.voiceEnabled) speakText(reply);
+      } catch (err) {
+        showChatTyping(false);
+        appendChatBubble('assistant', `Hubo un inconveniente: ${err.message}`);
+      } finally {
+        state.chatBusy = false;
+        if (sendBtn) sendBtn.disabled = false;
+        if (input) { input.disabled = false; input.focus(); }
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeUploadModal();
+        if (window.innerWidth < 1024) toggleMobilePanel(false);
+      }
+    });
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      init3DRobotAssistant();
+
+      // Remember via sessionStorage if user already passed the welcome splash in this session (preserves state on F5)
+      let splashAlreadyPassed = false;
+      let savedMode = null;
+      try {
+        splashAlreadyPassed = sessionStorage.getItem('zeia_splash_passed') === '1';
+        savedMode = sessionStorage.getItem('zeia_active_mode');
+      } catch (_) {}
+
+      if (splashAlreadyPassed) {
+        zeiaBot3D.splashFinished = true;
+        document.getElementById('zeiaIntroSplash')?.remove();
+        dockRobotIntoSidebar();
+      } else {
+        runIntroGreeting();
+      }
+
+      await loadDashboardData();
+      if (savedMode === 'ingeniero') {
+        await setMode('ingeniero');
+      }
+    });
+  </script>
+</body>
+</html>

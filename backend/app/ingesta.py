@@ -111,8 +111,13 @@ def _resolve_columns(raw_columns: list[str]) -> dict[str, str | None]:
     return mapping
 
 
-def _find_csv_files(source: Path) -> list[Path]:
-    """Localiza uno o varios archivos CSV a ingerir."""
+def _find_csv_files(source: Path | list[Path]) -> list[Path]:
+    """Localiza uno o varios archivos CSV a ingerir (acepta archivo, directorio o lista explícita)."""
+    if isinstance(source, list):
+        files = [Path(p) for p in source if Path(p).is_file()]
+        if not files:
+            raise FileNotFoundError("No se recibieron archivos CSV válidos para ingerir.")
+        return files
     if source.is_file():
         return [source]
     files = sorted(source.glob("*.csv"))
@@ -284,11 +289,13 @@ def _infer_sensor_calibration(lf: pl.LazyFrame) -> pl.DataFrame:
 
 
 def run_ingesta(
-    source_path: str | Path = DEFAULT_RAW_DIR,
+    source_path: str | Path | list[str | Path] = DEFAULT_RAW_DIR,
     output_path: str | Path = DEFAULT_OUTPUT_PATH,
 ) -> dict[str, Any]:
-    """Ejecuta el pipeline de ingesta completo y guarda consumo_horario.parquet."""
-    source = Path(source_path)
+    """Ejecuta el pipeline de ingesta completo (uniendo 1 o múltiples CSV con pl.concat) y guarda consumo_horario.parquet."""
+    source: Path | list[Path] = (
+        [Path(p) for p in source_path] if isinstance(source_path, list) else Path(source_path)
+    )
     output = Path(output_path)
     output.parent.mkdir(parents=True, exist_ok=True)
 
