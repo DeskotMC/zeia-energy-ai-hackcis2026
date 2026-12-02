@@ -29,10 +29,14 @@ data/processed/*.csv
 data/demo_backup/*.parquet
 data/uploads/
 
-# Temporary video generation artifacts & logs
+# Temporary video generation artifacts, local presentation media & logs
 temp_video/
 temp_narracion.mp3
 generar_video_demo.py
+zeia_demo_1min.mp4
+ZEIA_Presentacion_7_Laminas.pdf
+/*.mp4
+/*.pdf
 *.webm
 *.log
 

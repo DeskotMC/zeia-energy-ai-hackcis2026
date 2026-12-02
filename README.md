@@ -3,30 +3,30 @@
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.165-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Polars](https://img.shields.io/badge/Polars-Streaming_ETL-CD792C?style=for-the-badge&logo=polars&logoColor=white)](https://pola.rs/)
-[![Three.js](https://img.shields.io/badge/Three.js-3D_Digital_Twin-000000?style=for-the-badge&logo=threedotjs&logoColor=white)](https://threejs.org/)
-[![TailwindCSS](https://img.shields.io/badge/TailwindCSS-UI_Responsiva-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![HACK[CIS] UNI 2026](https://img.shields.io/badge/HACK%5BCIS%5D_UNI_2026-Track_1:_Energ%C3%ADa-10B981?style=for-the-badge)](#)
+[![Three.js](https://img.shields.io/badge/Three.js-3D_Heatmap-000000?style=for-the-badge&logo=threedotjs&logoColor=white)](https://threejs.org/)
+[![TailwindCSS](https://img.shields.io/badge/TailwindCSS-Responsive_UI-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 
-> **Equipo Full Gemini — HACK[CIS] UNI 2026 (Track 1: Energía)**  
-> *Transformamos planos eléctricos, boletas de luz y datos de sensores en ahorro real desde el primer recibo.*
+## Qué es ZEIA Energy AI
 
-**ZEIA Energy AI** es una plataforma SaaS B2B 100% open-source que elimina la ceguera energética en empresas comerciales, retail e industriales. Cruza automáticamente telemetría eléctrica masiva (CSVs de hasta cientos de megabytes), múltiples boletas PDF y el plano unifilar (DXF/PDF) para detectar fugas nocturnas, picos en Hora Punta y penalidades evitables, entregando decisiones inmediatas en una **Vista Ejecutiva 3D**, una **Vista Técnica 2D** y un **Asistente 3D con voz neuronal**.
+**ZEIA Energy AI** es una plataforma web open-source de gestión y análisis energético para empresas comerciales, retail e industriales.
 
----
-
-## Características principales
-
-- **Vista Ejecutiva (Mapa de Calor 3D):** Gemelo visual interactivo en Three.js con semáforo de alertas (*Rojo*, *Amarillo* y *Verde*), tarjeta de área seleccionada, evolución mes a mes de boletas PDF y simulador interactivo de ahorro.
-- **Vista Técnica (Diagrama Unifilar 2D):** Esquema eléctrico interactivo padre-hijo sin doble conteo, curvas horarias de consumo (`kWh`), potencia pico (`kW`), voltaje (`V`), corriente (`A`) y factor de potencia (`cos φ`), junto con anomalías detectadas por `IsolationForest` y pronóstico de 7 días con `LightGBM`.
-- **Motor Universal Multi-Archivo:** Acepta **uno o múltiples CSVs** de telemetría (unidos con `Polars` y calibración física automática `W / kW / MW`), **múltiples boletas PDF** (extracción de tarifas y penalidades con `PyMuPDF`) y el **plano unifilar DXF/PDF** obligatorio (`ezdxf` + respaldo topológico automático).
-- **Asistente 3D con Voz Neuronal:** Chatbot híbrido con reconocimiento de voz y síntesis neural natural en español (`edge-tts`), capaz de responder sobre cualquier tablero, gasto, multa o comparación con sugerencias dinámicas.
-- **Exportación a PDF y Persistencia Real:** Descarga un reporte ejecutivo en PDF con 1 clic (`jsPDF`), conserva los datos analizados al recargar (`F5`) y permite volver a la empresa de muestra en cualquier momento con **Restaurar Demo**.
+Muchas organizaciones pierden dinero cada mes en su recibo de electricidad porque los registros de sus sensores, las boletas eléctricas y los planos unifilares se analizan por separado. ZEIA integra automáticamente esas tres fuentes de información para detectar fugas nocturnas, picos en Hora Punta y penalidades por energía reactiva, traduciendo los hallazgos en visualizaciones claras y recomendaciones concretas de ahorro.
 
 ---
 
-## Inicio Rápido en Localhost (2 pasos)
+## Funcionalidades principales
 
-La aplicación corre localmente en **`http://127.0.0.1:8001/`** (no requiere instalar Node.js ni configurar claves previas):
+- **Vista Ejecutiva con Mapa de Calor 3D:** Gemelo interactivo en Three.js que clasifica cada zona por semáforo (*Rojo*: alerta urgente, *Amarillo*: atención, *Verde*: consumo normal), con tarjeta de detalle por área, evolución mensual de boletas y simulador de ahorro.
+- **Vista Técnica con Diagrama Unifilar 2D:** Topología eléctrica interactiva padre-hijo sin doble conteo, curvas horarias de consumo (`kWh`), potencia pico (`kW`), voltaje (`V`), corriente (`A`) y factor de potencia (`cos φ`), junto con anomalías detectadas mediante `IsolationForest` y pronóstico de demanda a 7 días con `LightGBM`.
+- **Carga Multi-Archivo Universal:** Permite subir uno o múltiples CSVs de sensores (procesados con `Polars` y calibración física automática de `W / kW / MW`), múltiples boletas PDF (extracción tarifaria e histórica con `PyMuPDF`) y el plano unifilar eléctrico en DXF o PDF (`ezdxf`).
+- **Exportación de Reporte PDF y Persistencia:** Genera y descarga un reporte ejecutivo en PDF con un clic (`jsPDF`), conserva los análisis realizados al recargar el navegador y permite volver a la empresa de muestra en cualquier momento desde **Restaurar Demo**.
+- **Asistente 3D con Voz:** Personaje 3D interactivo con entrada por micrófono, respuestas en lenguaje natural, sugerencias contextuales y síntesis de voz neuronal en español (`edge-tts`).
+
+---
+
+## Cómo ejecutarlo en Localhost
+
+La aplicación se ejecuta localmente en **`http://127.0.0.1:8001/`** (sin necesidad de instalar Node.js ni configurar claves previas):
 
 1. **Clona el repositorio:**
    ```bash
@@ -34,8 +34,8 @@ La aplicación corre localmente en **`http://127.0.0.1:8001/`** (no requiere ins
    cd zeia-energy-ai-hackcis2026
    ```
 
-2. **Inicia el servidor y abre la plataforma:**
-   - **En Windows (1 clic):** Haz doble clic en **`iniciar_zeia.bat`** *(crea `.venv`, instala dependencias y abre automáticamente `http://127.0.0.1:8001/`)*.
+2. **Inicia la aplicación:**
+   - **En Windows (1 clic):** Haz doble clic en **`iniciar_zeia.bat`** *(crea `.venv`, instala las dependencias y abre `http://127.0.0.1:8001/` automáticamente)*.
    - **Desde terminal (Windows / Linux / macOS):**
      ```bash
      python -m venv .venv
@@ -43,21 +43,23 @@ La aplicación corre localmente en **`http://127.0.0.1:8001/`** (no requiere ins
      pip install -r backend/requirements.txt
      uvicorn backend.app.main:app --host 0.0.0.0 --port 8001
      ```
-     Luego abre **`http://127.0.0.1:8001/`** en tu navegador.
+
+3. **Abre tu navegador** en **`http://127.0.0.1:8001/`**.
 
 ---
 
-## Configuración opcional de IA en la nube (Gemini)
+## IA Conversacional (Opcional)
 
-**ZEIA Energy AI funciona 100% offline sin API Keys** gracias a su motor NLP local (`Scikit-Learn TF-IDF + Cosine Similarity`). Si deseas potenciar las respuestas conversacionales del asistente con **Google Gemini**:
+El asistente funciona **100% local sin configuración adicional** gracias a su motor NLP integrado (`Scikit-Learn TF-IDF + Cosine Similarity`).
 
-- **Opción A (Archivo `.env` local):** Copia `.env.example` como `.env` en la raíz del proyecto y coloca tu clave *(el archivo `.env` está protegido por `.gitignore` y nunca se sube a GitHub)*:
+Si deseas potenciar las respuestas conversacionales con Google Gemini de forma opcional:
+- **Archivo `.env` local:** Copia `.env.example` como `.env` en la raíz del proyecto y agrega tu clave *(archivo ignorado por Git)*:
   ```env
   GEMINI_API_KEY=tu_clave_aqui
   ```
-- **Opción B (Desde la interfaz web):** Haz clic en el ícono de engranaje (**⚙️**) en el encabezado del chat y pega tu clave (se guarda únicamente en el `localStorage` de tu navegador).
+- **Desde la interfaz web:** Haz clic en el botón de engranaje (**⚙️**) en el encabezado del chat para pegar tu clave (se guarda únicamente en el `localStorage` de tu navegador).
 
-Si no hay clave configurada o no hay conexión con la API, el sistema utiliza automáticamente el respaldo NLP local sin mostrar errores al usuario.
+Si no se configura ninguna clave o falla la conexión, el sistema usa automáticamente el motor NLP local sin interrupciones.
 
 ---
 
@@ -67,40 +69,21 @@ Si no hay clave configurada o no hay conexión con la API, el sistema utiliza au
 zeia-energy-ai/
 ├── backend/
 │   ├── app/
-│   │   ├── ingesta.py               # ETL multi-CSV con Polars + calibración física automática
-│   │   ├── parser_recibo.py         # Extracción multi-boleta PDF (tarifas, peajes, penalidades)
-│   │   ├── motor_ml.py              # IsolationForest (anomalías) + LightGBM (pronóstico 7 días)
-│   │   ├── parser_unifilar.py       # Lector genérico DXF/PDF -> mapa_calor.json
-│   │   ├── nlp_bot.py               # Chatbot híbrido (Gemini + respaldo NLP local TF-IDF)
-│   │   └── main.py                  # API REST FastAPI, voz neuronal (/tts) y persistencia
-│   └── requirements.txt             # Dependencias Python fijadas
+│   │   ├── ingesta.py          # ETL multi-CSV con Polars y calibración física
+│   │   ├── parser_recibo.py    # Extracción multi-boleta PDF con PyMuPDF
+│   │   ├── motor_ml.py         # Detección de anomalías (IsolationForest) y pronóstico (LightGBM)
+│   │   ├── parser_unifilar.py  # Lectura de planos DXF/PDF -> mapa_calor.json
+│   │   ├── nlp_bot.py          # Asistente híbrido (Gemini opcional + respaldo NLP local)
+│   │   └── main.py             # API REST FastAPI, voz neuronal (/tts) y persistencia
+│   └── requirements.txt        # Dependencias Python
 ├── frontend/
-│   └── index.html                   # Interfaz SPA responsiva (Tailwind + Three.js + Chart.js + jsPDF)
+│   └── index.html              # Interfaz web responsiva (Tailwind + Three.js + Chart.js + jsPDF)
 ├── data/
-│   ├── processed/                   # Diagnóstico, tarifas y mapa de calor activos (listos al clonar)
-│   ├── demo_backup/                 # Respaldo de la empresa demo para el botón "Restaurar Demo"
-│   └── sample_data.csv              # Muestra ligera de 5,000 filas para pruebas rápidas
-├── ZEIA_Presentacion_7_Laminas.pdf  # Presentación oficial del proyecto (7 láminas 16:9)
-├── zeia_demo_1min.mp4               # Video demo oficial Full HD 1080p
-├── iniciar_zeia.bat                 # Lanzador 1-clic para Windows
-├── render.yaml                      # Blueprint gratuito para despliegue en Render
-├── .env.example                     # Plantilla segura de variables de entorno
-└── .gitignore                       # Protege .env, .venv, cachés y archivos pesados
+│   ├── processed/              # Artefactos JSON de la empresa activa
+│   ├── demo_backup/            # Respaldo de muestra para restaurar la demo en 1 clic
+│   └── sample_data.csv         # Muestra ligera de 5,000 filas para pruebas rápidas
+├── iniciar_zeia.bat            # Script de arranque 1-clic para Windows
+├── render.yaml                 # Configuración para despliegue en Render
+├── .env.example                # Plantilla de variables de entorno
+└── .gitignore                  # Reglas de exclusión de archivos locales y temporales
 ```
-
----
-
-## Endpoints principales de la API
-
-| Método | Ruta | Descripción |
-|---|---|---|
-| `GET` | `/` | Interfaz web principal (`frontend/index.html`) |
-| `POST` | `/upload-and-analyze` | Procesa `data_csv` (1+ CSV), `boletas_pdf` (1+ PDF) y `plano_unifilar` (DXF/PDF obligatorio) |
-| `POST` | `/restore-demo` | Restaura la empresa de muestra original desde `data/demo_backup/` |
-| `GET` | `/diagnostico` | Diagnóstico ejecutivo, anomalías ML, ahorros y pronóstico de 7 días (`no-store`) |
-| `GET` | `/mapa-calor` | Nodos, conexiones y semáforo del Mapa de Calor 3D/2D (`no-store`) |
-| `GET` | `/tarifa` | Histórico mensual de boletas PDF y tarifa vigente (`no-store`) |
-| `GET` | `/series-tiempo` | Series horarias/diarias por tablero o sensor (`no-store`) |
-| `POST` | `/chat` | Asistente conversacional híbrido con 3 sugerencias dinámicas |
-| `POST` | `/tts` | Síntesis de voz neuronal en español (`edge-tts` → MP3) |
-| `GET` | `/health` | Verificación de estado del servicio |
