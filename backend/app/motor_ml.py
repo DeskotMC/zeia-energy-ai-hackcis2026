@@ -12,6 +12,7 @@ Combina:
 
 from __future__ import annotations
 
+import calendar
 import json
 import math
 from datetime import datetime, timedelta, timezone
@@ -22,8 +23,20 @@ import lightgbm as lgb
 import numpy as np
 import polars as pl
 from sklearn.ensemble import IsolationForest
+from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.preprocessing import StandardScaler
+
+from backend.app.database import (
+    MESES_ES,
+    get_connection,
+    get_report_json,
+    init_db,
+    save_anomalias,
+    save_consumo_mensual,
+    save_proyecciones,
+    save_report_json,
+)
 
 DEFAULT_PARQUET_PATH = Path("data/processed/consumo_horario.parquet")
 DEFAULT_TARIFA_PATH = Path("data/processed/tarifa_actual.json")
@@ -498,14 +511,503 @@ def _train_and_forecast_7d(
     }
 
 
+def _load_telemetry_df(
+    parquet_path: str | Path | None = DEFAULT_PARQUET_PATH,
+    db_path: str | Path | None = None,
+) -> pl.DataFrame:
+    """Carga telemetría horaria priorizando `series_horarias` en `zeia.db` (sin depender del CSV)."""
+    init_db(db_path)
+    with get_connection(db_path) as conn:
+        rows = conn.fetchall_dicts(
+            """
+            SELECT fecha_hora, tablero, sensor, dispositivo,
+                   consumo_kwh, potencia_kw_promedio, potencia_kw_max, potencia_kw_min,
+                   potencia_reactiva_kvar_promedio, voltaje_promedio_v, corriente_promedio_a,
+                   factor_potencia_estimado, anio, mes, dia_semana, hora,
+                   es_fin_de_semana, es_hora_punta, es_nocturno
+            FROM series_horarias
+            ORDER BY tablero, sensor, fecha_hora
+            """
+        )
+    if rows:
+        df = pl.DataFrame(rows).with_columns(
+            pl.col("fecha_hora").str.to_datetime(strict=False).cast(pl.Datetime("us")),
+            pl.col("consumo_kwh").cast(pl.Float64),
+            pl.col("potencia_kw_promedio").cast(pl.Float64),
+            pl.col("potencia_kw_max").cast(pl.Float64),
+            pl.col("potencia_kw_min").cast(pl.Float64),
+            pl.col("potencia_reactiva_kvar_promedio").cast(pl.Float64),
+            pl.col("voltaje_promedio_v").cast(pl.Float64),
+            pl.col("corriente_promedio_a").cast(pl.Float64),
+            pl.col("factor_potencia_estimado").cast(pl.Float64),
+            pl.col("anio").cast(pl.Int32),
+            pl.col("mes").cast(pl.Int32),
+            pl.col("dia_semana").cast(pl.Int32),
+            pl.col("hora").cast(pl.Int32),
+            pl.col("es_fin_de_semana").cast(pl.Boolean),
+            pl.col("es_hora_punta").cast(pl.Boolean),
+            pl.col("es_nocturno").cast(pl.Boolean),
+        )
+        return df
+
+    if parquet_path is not None and Path(parquet_path).exists():
+        from backend.app.ingesta import _persist_hourly_to_db
+
+        df = pl.read_parquet(parquet_path)
+        _persist_hourly_to_db(df, db_path=db_path)
+        return df
+
+    raise FileNotFoundError("No hay telemetría horaria en zeia.db ni en consumo_horario.parquet.")
+
+
+def _compute_monthly_summary(
+    df: pl.DataFrame,
+    hierarchy_df: pl.DataFrame,
+    anoms_df: pl.DataFrame,
+    tarifa: dict[str, Any],
+    costo_kwh_vig_usd: float,
+    fx: float,
+) -> list[dict[str, Any]]:
+    """Calcula el resumen mes a mes por tablero (top-level sin doble conteo) y TOTAL_PLANTA,
+    incluyendo variación porcentual y motivo explicativo (HVAC, picos, tarifa, multas reactivas).
+    """
+    top_keys = hierarchy_df.filter(pl.col("es_top_level")).select(["tablero", "sensor"])
+    df_top = df.join(top_keys, on=["tablero", "sensor"], how="inner")
+
+    # Mapa de tarifas y boletas por (anio, mes)
+    boleta_by_ym: dict[tuple[int, int], dict[str, Any]] = {}
+    for h in tarifa.get("historico_recibos", []):
+        periodo = str(h.get("periodo") or "")
+        parts = periodo.split()
+        if len(parts) == 2:
+            m_txt, y_txt = parts[0].lower(), parts[1]
+            from backend.app.parser_recibo import SPANISH_MONTHS, _strip_accents
+
+            m_num = SPANISH_MONTHS.get(_strip_accents(m_txt))
+            if m_num and y_txt.isdigit():
+                boleta_by_ym[(int(y_txt), int(m_num))] = h
+
+    # Conteo de horas fantasma por (anio, mes, tablero)
+    fantasma_counts: dict[tuple[int, int, str], int] = {}
+    fantasma_month_total: dict[tuple[int, int], int] = {}
+    if anoms_df.height > 0:
+        f_df = anoms_df.filter(pl.col("tipo_anomalia") == "consumo_fantasma_nocturno").with_columns(
+            pl.col("fecha_hora").dt.year().alias("anio"),
+            pl.col("fecha_hora").dt.month().alias("mes"),
+        )
+        for r in f_df.group_by(["anio", "mes", "tablero"]).agg(pl.len().alias("cnt")).to_dicts():
+            fantasma_counts[(int(r["anio"]), int(r["mes"]), str(r["tablero"]))] = int(r["cnt"])
+        for r in f_df.group_by(["anio", "mes"]).agg(pl.len().alias("cnt")).to_dicts():
+            fantasma_month_total[(int(r["anio"]), int(r["mes"]))] = int(r["cnt"])
+
+    monthly_tab = (
+        df_top.group_by(["anio", "mes", "tablero"])
+        .agg(
+            pl.col("consumo_kwh").sum().alias("kwh_total"),
+            pl.col("potencia_kw_max").max().alias("pico_max_kw"),
+            pl.col("factor_potencia_estimado").median().alias("fp_mediano"),
+        )
+        .sort(["anio", "mes", "tablero"])
+        .to_dicts()
+    )
+
+    # Agrupar por (anio, mes) para calcular totales y variaciones
+    by_ym: dict[tuple[int, int], list[dict[str, Any]]] = {}
+    for r in monthly_tab:
+        by_ym.setdefault((int(r["anio"]), int(r["mes"])), []).append(r)
+
+    records: list[dict[str, Any]] = []
+    prev_tab_kwh: dict[str, float] = {}
+    prev_total_kwh: float | None = None
+    prev_boleta_tarifa: float | None = None
+    prev_boleta_total: float | None = None
+
+    for ym in sorted(by_ym.keys()):
+        anio, mes = ym
+        bol = boleta_by_ym.get(ym, {})
+        tarifa_mes_usd = float(bol.get("costo_marginal_kwh_con_igv_usd") or 0.0) or costo_kwh_vig_usd
+        tab_rows = by_ym[ym]
+
+        total_kwh = 0.0
+        total_pico = 0.0
+        tab_deltas: list[tuple[str, float]] = []
+
+        for tr in tab_rows:
+            tab = str(tr["tablero"])
+            kwh = round(float(tr["kwh_total"] or 0.0), 2)
+            pico = round(float(tr["pico_max_kw"] or 0.0), 2)
+            fp = round(float(tr["fp_mediano"]), 3) if tr["fp_mediano"] is not None else None
+            costo_usd = round(kwh * tarifa_mes_usd, 2)
+            costo_pen = round(costo_usd * fx, 2)
+            h_fant = fantasma_counts.get((anio, mes, tab), 0)
+
+            prev_k = prev_tab_kwh.get(tab)
+            var_pct = round(((kwh - prev_k) / prev_k) * 100.0, 2) if (prev_k and prev_k > 0) else None
+            if prev_k is not None:
+                tab_deltas.append((tab, kwh - prev_k))
+            prev_tab_kwh[tab] = kwh
+
+            motivo_tab = (
+                f"Variación de {var_pct:+.1f}% vs mes anterior (pico {pico:.1f} kW, {h_fant} h fantasma)."
+                if var_pct is not None
+                else f"Mes base de referencia (pico {pico:.1f} kW, {h_fant} h fantasma)."
+            )
+            records.append(
+                {
+                    "mes": mes,
+                    "anio": anio,
+                    "tablero": tab,
+                    "kwh_total": kwh,
+                    "costo_usd": costo_usd,
+                    "costo_pen": costo_pen,
+                    "pico_max_kw": pico,
+                    "horas_fantasma": h_fant,
+                    "factor_potencia": fp,
+                    "variacion_pct": var_pct,
+                    "motivo_variacion": motivo_tab,
+                }
+            )
+            total_kwh += kwh
+            total_pico = max(total_pico, pico)
+
+        total_kwh = round(total_kwh, 2)
+        total_costo_usd = round(total_kwh * tarifa_mes_usd, 2)
+        total_costo_pen = round(total_costo_usd * fx, 2)
+        total_h_fant = fantasma_month_total.get(ym, 0)
+        var_total_pct = (
+            round(((total_kwh - prev_total_kwh) / prev_total_kwh) * 100.0, 2)
+            if (prev_total_kwh and prev_total_kwh > 0)
+            else None
+        )
+
+        # Construir explicación causal del cambio mensual
+        motivos: list[str] = []
+        if var_total_pct is not None:
+            dir_txt = "subió" if var_total_pct > 0 else "bajó"
+            motivos.append(f"El consumo total {dir_txt} {abs(var_total_pct):.1f}% vs mes previo")
+            if tab_deltas:
+                top_driver, delta_kwh = max(tab_deltas, key=lambda x: abs(x[1]))
+                motivos.append(f"impulsado principalmente por '{top_driver}' ({delta_kwh:+,.0f} kWh)")
+        else:
+            motivos.append(f"Mes base del periodo ({total_kwh:,.0f} kWh)")
+
+        bol_usd = bol.get("total_consolidado_estimado_usd")
+        bol_react_pen = float(bol.get("penalidad_reactiva_con_igv_pen") or 0.0)
+        if prev_boleta_tarifa and tarifa_mes_usd > 0:
+            var_tar = ((tarifa_mes_usd - prev_boleta_tarifa) / prev_boleta_tarifa) * 100.0
+            if abs(var_tar) >= 5.0:
+                motivos.append(
+                    f"tarifa marginal cambió {var_tar:+.1f}% (a USD {tarifa_mes_usd:.4f}/kWh)"
+                )
+        if bol_usd and prev_boleta_total and prev_boleta_total > 0:
+            var_fac = ((float(bol_usd) - prev_boleta_total) / prev_boleta_total) * 100.0
+            if abs(var_fac) >= 5.0:
+                motivos.append(f"factura consolidada varió {var_fac:+.1f}% (USD {float(bol_usd):,.2f})")
+        if bol_react_pen > 0:
+            motivos.append(f"multa reactiva S/ {bol_react_pen:,.2f}")
+        motivos.append(f"pico máximo {total_pico:.1f} kW y {total_h_fant} horas fantasma")
+
+        records.append(
+            {
+                "mes": mes,
+                "anio": anio,
+                "tablero": "TOTAL_PLANTA",
+                "kwh_total": total_kwh,
+                "costo_usd": total_costo_usd,
+                "costo_pen": total_costo_pen,
+                "pico_max_kw": round(total_pico, 2),
+                "horas_fantasma": total_h_fant,
+                "factor_potencia": None,
+                "variacion_pct": var_total_pct,
+                "motivo_variacion": "; ".join(motivos) + ".",
+            }
+        )
+        prev_total_kwh = total_kwh
+        prev_boleta_tarifa = tarifa_mes_usd
+        if bol_usd:
+            prev_boleta_total = float(bol_usd)
+
+    return records
+
+
+def _build_anomaly_db_records(
+    anoms_df: pl.DataFrame,
+    costo_kwh_usd: float,
+    costo_demanda_hp_usd_kw: float,
+) -> list[dict[str, Any]]:
+    """Convierte las anomalías detectadas por IsolationForest al esquema de la tabla `anomalias`."""
+    if anoms_df.height == 0:
+        return []
+
+    records: list[dict[str, Any]] = []
+    for ev in anoms_df.sort("fecha_hora").to_dicts():
+        dt: datetime = ev["fecha_hora"]
+        fecha_str = dt.strftime("%Y-%m-%d")
+        hora_int = int(dt.hour)
+        tipo = str(ev["tipo_anomalia"])
+        tab = str(ev["tablero"])
+        sen = str(ev["sensor"])
+        es_hp = bool(ev["es_hora_punta"])
+        es_top = bool(ev["es_top_level"])
+        exceso_kwh = float(ev["exceso_kwh"] or 0.0)
+        exceso_kw = float(ev["exceso_kw"] or 0.0)
+        consumo_obs = float(ev["consumo_kwh"] or 0.0)
+        base_kwh = float(ev["base_kwh"] or 0.0)
+        pico_obs = float(ev["potencia_kw_max"] or 0.0)
+        base_kw = float(ev["base_max_kw"] or 0.0)
+
+        if tipo == "consumo_fantasma_nocturno":
+            val_kw = round(consumo_obs, 2)
+            val_esp = round(base_kwh, 2)
+            costo_est = round(exceso_kwh * costo_kwh_usd, 2)
+            desc = (
+                f"Consumo fantasma de madrugada ({hora_int:02d}:00) en {sen} ({tab}): "
+                f"{consumo_obs:.1f} kW observados vs {base_kwh:.1f} kW esperados "
+                f"(+{exceso_kwh:.1f} kWh evitables)."
+            )
+        elif tipo == "pico_atipico":
+            val_kw = round(pico_obs, 2)
+            val_esp = round(base_kw, 2)
+            costo_est = round(exceso_kwh * costo_kwh_usd, 2)
+            franja = "Hora Punta (18:00-22:59)" if es_hp else f"horario {hora_int:02d}:00"
+            hp_note = (
+                f" Impacto tarifario de demanda HP: USD {costo_demanda_hp_usd_kw:.2f}/kW-mes."
+                if es_hp
+                else ""
+            )
+            desc = (
+                f"Pico atípico en {franja} en {sen} ({tab}): {pico_obs:.1f} kW observados "
+                f"vs {base_kw:.1f} kW base (+{exceso_kw:.1f} kW de exceso).{hp_note}"
+            )
+        else:
+            val_kw = round(consumo_obs, 2)
+            val_esp = round(base_kwh, 2)
+            costo_est = 0.0
+            desc = (
+                f"Caída operativa anormal a las {hora_int:02d}:00 en {sen} ({tab}): "
+                f"{consumo_obs:.1f} kW frente a {base_kwh:.1f} kW habituales."
+            )
+
+        records.append(
+            {
+                "fecha": fecha_str,
+                "hora": hora_int,
+                "tablero": tab,
+                "sensor": sen,
+                "tipo_anomalia": tipo,
+                "valor_kw": val_kw,
+                "valor_esperado_kw": val_esp,
+                "costo_estimado_usd": costo_est,
+                "es_hora_punta": es_hp,
+                "es_alimentador_principal": es_top,
+                "descripcion": desc,
+            }
+        )
+    return records
+
+
+def _project_target_month(
+    monthly_records: list[dict[str, Any]],
+    train_yms: list[tuple[int, int]],
+    target_anio: int,
+    target_mes: int,
+    costo_kwh_usd: float,
+    fx: float,
+    boleta_all_in_ratio: float,
+    actual_by_tablero: dict[str, float] | None = None,
+) -> list[dict[str, Any]]:
+    """Proyecta consumo kWh y costo USD/PEN para (target_anio, target_mes) por tablero y TOTAL_PLANTA
+    usando Regresión Lineal (Scikit-Learn) sobre consumo diario promedio + ajuste estacional por días del mes.
+    """
+    mes_objetivo = f"{MESES_ES.get(target_mes, str(target_mes))} {target_anio}"
+    dias_objetivo = calendar.monthrange(target_anio, target_mes)[1]
+    train_set = set(train_yms)
+    last_train_ym = max(train_yms)
+    mes_ref_str = f"{MESES_ES.get(last_train_ym[1], str(last_train_ym[1]))} {last_train_ym[0]}"
+    rango_train = f"{MESES_ES.get(train_yms[0][1])}–{MESES_ES.get(last_train_ym[1])} {last_train_ym[0]}"
+
+    tableros = sorted({r["tablero"] for r in monthly_records if r["tablero"] != "TOTAL_PLANTA"})
+    by_tab_ym = {(r["tablero"], int(r["anio"]), int(r["mes"])): float(r["kwh_total"]) for r in monthly_records}
+
+    results: list[dict[str, Any]] = []
+    total_kwh_proj = 0.0
+    total_kwh_ref = 0.0
+
+    for tab in tableros:
+        series_pts: list[tuple[int, float, float]] = []
+        for idx, (y, m) in enumerate(train_yms):
+            val = by_tab_ym.get((tab, y, m))
+            if val is not None:
+                dias_m = calendar.monthrange(y, m)[1]
+                series_pts.append((idx, val / dias_m, val))
+
+        if not series_pts:
+            continue
+
+        kwh_ref = by_tab_ym.get((tab, last_train_ym[0], last_train_ym[1]), series_pts[-1][2])
+        if len(series_pts) >= 2:
+            X = np.array([[p[0]] for p in series_pts], dtype=float)
+            y_daily = np.array([p[1] for p in series_pts], dtype=float)
+            lr = LinearRegression()
+            lr.fit(X, y_daily)
+            next_idx = len(train_yms)
+            pred_daily = max(0.0, float(lr.predict([[next_idx]])[0]))
+            slope_daily = float(lr.coef_[0])
+            kwh_proj = round(pred_daily * dias_objetivo, 2)
+            metodo = f"Regresión lineal diaria + estacionalidad ({dias_objetivo} días, histórico {rango_train})"
+        else:
+            pred_daily = series_pts[0][1]
+            slope_daily = 0.0
+            kwh_proj = round(pred_daily * dias_objetivo, 2)
+            metodo = f"Escalamiento diario estacional ({dias_objetivo} días)"
+
+        var_pct = round(((kwh_proj - kwh_ref) / kwh_ref) * 100.0, 2) if kwh_ref > 0 else 0.0
+        costo_usd = round(kwh_proj * costo_kwh_usd, 2)
+        costo_pen = round(costo_usd * fx, 2)
+
+        explicacion = (
+            f"Tendencia lineal sobre {rango_train} (pendiente {slope_daily:+.1f} kWh/día por mes) "
+            f"ajustada a {dias_objetivo} días de {mes_objetivo}: {kwh_proj:,.2f} kWh "
+            f"({var_pct:+.1f}% vs {mes_ref_str}: {kwh_ref:,.2f} kWh). "
+            f"Costo marginal de energía estimado: USD {costo_usd:,.2f} (S/ {costo_pen:,.2f})."
+        )
+        if actual_by_tablero and tab in actual_by_tablero:
+            real_v = actual_by_tablero[tab]
+            err_pct = abs(kwh_proj - real_v) / max(real_v, 1.0) * 100.0
+            explicacion += f" Validación contra telemetría real de {mes_objetivo}: {real_v:,.2f} kWh (error {err_pct:.1f}%)."
+
+        results.append(
+            {
+                "mes_objetivo": mes_objetivo,
+                "tablero": tab,
+                "kwh_proyectado": kwh_proj,
+                "costo_proyectado_usd": costo_usd,
+                "costo_proyectado_pen": costo_pen,
+                "metodo_calculo": metodo,
+                "variacion_pct": var_pct,
+                "kwh_mes_referencia": round(kwh_ref, 2),
+                "mes_referencia": mes_ref_str,
+                "explicacion": explicacion,
+            }
+        )
+        total_kwh_proj += kwh_proj
+        total_kwh_ref += kwh_ref
+
+    total_kwh_proj = round(total_kwh_proj, 2)
+    total_kwh_ref = round(total_kwh_ref, 2)
+    total_var_pct = round(((total_kwh_proj - total_kwh_ref) / total_kwh_ref) * 100.0, 2) if total_kwh_ref > 0 else 0.0
+    total_costo_energia_usd = round(total_kwh_proj * costo_kwh_usd, 2)
+    total_boleta_est_usd = round(total_kwh_proj * costo_kwh_usd * boleta_all_in_ratio, 2)
+    total_boleta_est_pen = round(total_boleta_est_usd * fx, 2)
+
+    explicacion_total = (
+        f"Suma de regresiones lineales por tablero sobre {rango_train} ajustada a {dias_objetivo} días de {mes_objetivo}: "
+        f"{total_kwh_proj:,.2f} kWh ({total_var_pct:+.1f}% frente a {mes_ref_str}: {total_kwh_ref:,.2f} kWh). "
+        f"Costo de energía marginal estimado: USD {total_costo_energia_usd:,.2f}; "
+        f"factura total consolidada estimada (incluyendo potencia HP, peajes, VAD e IGV): "
+        f"USD {total_boleta_est_usd:,.2f} (S/ {total_boleta_est_pen:,.2f})."
+    )
+    if actual_by_tablero and "TOTAL_PLANTA" in actual_by_tablero:
+        real_tot = actual_by_tablero["TOTAL_PLANTA"]
+        err_tot = abs(total_kwh_proj - real_tot) / max(real_tot, 1.0) * 100.0
+        explicacion_total += f" Validación vs consumo real registrado en {mes_objetivo}: {real_tot:,.2f} kWh (error {err_tot:.1f}%)."
+
+    results.insert(
+        0,
+        {
+            "mes_objetivo": mes_objetivo,
+            "tablero": "TOTAL_PLANTA",
+            "kwh_proyectado": total_kwh_proj,
+            "costo_proyectado_usd": total_boleta_est_usd,
+            "costo_proyectado_pen": total_boleta_est_pen,
+            "metodo_calculo": f"Regresión lineal diaria + estacionalidad ({dias_objetivo} días, histórico {rango_train})",
+            "variacion_pct": total_var_pct,
+            "kwh_mes_referencia": total_kwh_ref,
+            "mes_referencia": mes_ref_str,
+            "explicacion": explicacion_total,
+        },
+    )
+    return results
+
+
+def _compute_monthly_projections(
+    monthly_records: list[dict[str, Any]],
+    costo_kwh_usd: float,
+    fx: float,
+    gasto_boleta_vig_usd: float,
+    consumo_mes_prom_kwh: float,
+) -> list[dict[str, Any]]:
+    """Calcula las proyecciones mensuales (garantizando proyección de Septiembre y del mes siguiente)."""
+    available_yms = sorted({(int(r["anio"]), int(r["mes"])) for r in monthly_records if r["tablero"] == "TOTAL_PLANTA"})
+    if not available_yms:
+        return []
+
+    # Ratio all-in (boleta total / costo energía marginal de telemetría) para estimar factura total consolidada
+    energia_vig_est_usd = max(consumo_mes_prom_kwh * costo_kwh_usd, 1.0)
+    boleta_all_in_ratio = float(np.clip(gasto_boleta_vig_usd / energia_vig_est_usd, 1.0, 2.0)) if gasto_boleta_vig_usd > 0 else 1.0
+
+    projections: list[dict[str, Any]] = []
+    last_anio, last_mes = available_yms[-1]
+
+    # 1) Si Septiembre (mes 9) está en los datos y hay meses previos (ej. Abr–Ago),
+    #    proyectamos Septiembre usando los meses previos (Abr–Ago) para responder con precisión
+    #    cuánto se proyecta en septiembre y validar contra lo observado.
+    pre_sep_yms = [ym for ym in available_yms if ym[0] == last_anio and ym[1] < 9]
+    has_sep = (last_anio, 9) in available_yms
+    if has_sep and len(pre_sep_yms) >= 2:
+        actual_sep = {
+            r["tablero"]: float(r["kwh_total"])
+            for r in monthly_records
+            if int(r["anio"]) == last_anio and int(r["mes"]) == 9
+        }
+        projections.extend(
+            _project_target_month(
+                monthly_records=monthly_records,
+                train_yms=pre_sep_yms,
+                target_anio=last_anio,
+                target_mes=9,
+                costo_kwh_usd=costo_kwh_usd,
+                fx=fx,
+                boleta_all_in_ratio=boleta_all_in_ratio,
+                actual_by_tablero=actual_sep,
+            )
+        )
+
+    # 2) Proyección del siguiente mes calendario tras el último mes disponible (ej. Octubre 2026,
+    #    o Septiembre si el histórico termina en Agosto)
+    next_anio = last_anio + (1 if last_mes == 12 else 0)
+    next_mes = 1 if last_mes == 12 else (last_mes + 1)
+    projections.extend(
+        _project_target_month(
+            monthly_records=monthly_records,
+            train_yms=available_yms,
+            target_anio=next_anio,
+            target_mes=next_mes,
+            costo_kwh_usd=costo_kwh_usd,
+            fx=fx,
+            boleta_all_in_ratio=boleta_all_in_ratio,
+            actual_by_tablero=None,
+        )
+    )
+    return projections
+
+
 def run_motor_ml(
-    parquet_path: str | Path = DEFAULT_PARQUET_PATH,
-    tarifa_path: str | Path = DEFAULT_TARIFA_PATH,
+    parquet_path: str | Path | None = DEFAULT_PARQUET_PATH,
+    tarifa_path: str | Path | None = DEFAULT_TARIFA_PATH,
     output_path: str | Path = DEFAULT_OUTPUT_PATH,
+    db_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Ejecuta detección de anomalías, pronóstico 7 días, cruce tarifario y exporta diagnostico_empresa.json."""
-    df = pl.read_parquet(parquet_path)
-    tarifa = json.loads(Path(tarifa_path).read_text(encoding="utf-8"))
+    """Ejecuta detección de anomalías, resumen mes a mes, proyecciones, pronóstico 7 días,
+    cruce tarifario y persiste todo en `zeia.db` y `diagnostico_empresa.json`.
+    """
+    df = _load_telemetry_df(parquet_path=parquet_path, db_path=db_path)
+    tarifa = get_report_json("tarifa", db_path=db_path)
+    if not tarifa:
+        if tarifa_path is not None and Path(tarifa_path).exists():
+            tarifa = json.loads(Path(tarifa_path).read_text(encoding="utf-8"))
+        else:
+            raise FileNotFoundError("No hay tarifas en zeia.db ni en tarifa_actual.json.")
 
     fx = float(tarifa.get("tipo_cambio_referencial_pen_usd") or 3.75)
     vig = tarifa["tarifa_efectiva_vigente"]
@@ -680,6 +1182,31 @@ def run_motor_ml(
 
     # 4. Pronóstico de próximos 7 días con LightGBM
     prediccion_7d = _train_and_forecast_7d(df, hierarchy_df, costo_kwh_usd=costo_kwh_usd, fx_pen_usd=fx)
+
+    # 4b. Resumen mes a mes, anomalías detalladas y proyección mensual (Septiembre + mes siguiente) -> zeia.db
+    consumo_mensual_records = _compute_monthly_summary(
+        df=df,
+        hierarchy_df=hierarchy_df,
+        anoms_df=anoms_df,
+        tarifa=tarifa,
+        costo_kwh_vig_usd=costo_kwh_usd,
+        fx=fx,
+    )
+    anomalias_db_records = _build_anomaly_db_records(
+        anoms_df=anoms_df,
+        costo_kwh_usd=costo_kwh_usd,
+        costo_demanda_hp_usd_kw=costo_demanda_hp_usd_kw,
+    )
+    proyecciones_records = _compute_monthly_projections(
+        monthly_records=consumo_mensual_records,
+        costo_kwh_usd=costo_kwh_usd,
+        fx=fx,
+        gasto_boleta_vig_usd=gasto_mensual_vigente_usd,
+        consumo_mes_prom_kwh=consumo_mensual_prom_kwh,
+    )
+    save_consumo_mensual(consumo_mensual_records, db_path=db_path)
+    save_anomalias(anomalias_db_records, db_path=db_path)
+    save_proyecciones(proyecciones_records, db_path=db_path)
 
     # 5. Recomendaciones accionables priorizadas
     recomendaciones: list[dict[str, Any]] = []
@@ -871,10 +1398,13 @@ def run_motor_ml(
                 "ahorro_anual_potencial_usd": round(oportunidad_standby_mensual_usd * 12.0, 2),
             },
         },
+        "resumen_mensual": [r for r in consumo_mensual_records if r["tablero"] == "TOTAL_PLANTA"],
+        "proyecciones_mensuales": proyecciones_records,
         "prediccion_proximos_7_dias": prediccion_7d,
         "recomendaciones_accionables": recomendaciones,
     }
 
+    save_report_json("diagnostico", diagnostico, db_path=db_path)
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(diagnostico, indent=2, ensure_ascii=False), encoding="utf-8")

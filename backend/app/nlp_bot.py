@@ -23,16 +23,24 @@ import json
 import os
 import re
 import unicodedata
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
-import polars as pl
 from dotenv import load_dotenv
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
+from backend.app.database import (
+    append_chat_message,
+    build_chat_db_context,
+    get_chat_history,
+    get_connection,
+    get_report_json,
+    init_db,
+)
 from backend.app.ingesta import DEFAULT_OUTPUT_PATH as PARQUET_PATH
 from backend.app.motor_ml import DEFAULT_OUTPUT_PATH as DIAGNOSTICO_PATH
 from backend.app.parser_recibo import DEFAULT_OUTPUT_PATH as TARIFA_PATH
@@ -226,6 +234,27 @@ INTENT_TRAINING_SAMPLES: dict[str, list[str]] = {
         "que deberia hacer primero para mejorar",
         "sugerencias faciles para mi equipo",
     ],
+    "unifilar": [
+        "cuales son los puntos principales de medicion segun el diagrama unifilar",
+        "jerarquia electrica del diagrama unifilar",
+        "cuales son los tableros principales y submedidores",
+        "alimentadores principales del unifilar",
+        "estructura de nodos padre hijo de los tableros",
+    ],
+    "comparativa_mensual": [
+        "por que vario el consumo entre los ultimos meses",
+        "comparativa mes a mes de consumo y factura",
+        "por que subio o bajo el consumo en julio agosto septiembre",
+        "evolucion mensual de energia y boletas",
+        "diferencia de consumo entre abril mayo junio julio agosto",
+    ],
+    "proyeccion_mensual": [
+        "cuanto proyectas que consumiremos en septiembre",
+        "proyeccion de consumo y costo para septiembre",
+        "cuanto vamos a gastar el proximo mes",
+        "estimacion mensual por regresion lineal",
+        "proyeccion por tablero para el mes siguiente",
+    ],
     "resumen": [
         "dame un resumen general de la empresa",
         "como esta el consumo de la planta hoy",
@@ -350,43 +379,43 @@ def _match_blocks_tfidf(query: str, mapa: dict[str, Any], top_k: int = 2) -> lis
 
 
 # =============================================================================
-# LECTURA SIEMPRE FRESCA DE LOS ARTEFACTOS DE LA EMPRESA ACTUAL
+# LECTURA DIRECTA DESDE LA BASE DE DATOS `zeia.db` (SIN DEPENDER DE CSV/JSON)
 # =============================================================================
-def _load_latest_files(
-    diagnostico_path: Path = DIAGNOSTICO_PATH,
-    mapa_calor_path: Path = MAPA_CALOR_PATH,
-    tarifa_path: Path = TARIFA_PATH,
-) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    diag = json.loads(diagnostico_path.read_text(encoding="utf-8")) if diagnostico_path.exists() else {}
-    mapa = json.loads(mapa_calor_path.read_text(encoding="utf-8")) if mapa_calor_path.exists() else {}
-    tarifa = json.loads(tarifa_path.read_text(encoding="utf-8")) if tarifa_path.exists() else {}
-    return diag, mapa, tarifa
+def _load_latest_from_db(
+    db_path: str | Path | None = None,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any]]:
+    init_db(db_path)
+    diag = get_report_json("diagnostico", db_path=db_path) or {}
+    mapa = get_report_json("mapa_calor", db_path=db_path) or {}
+    tarifa = get_report_json("tarifa", db_path=db_path) or {}
+    db_ctx = build_chat_db_context(db_path=db_path)
+    return diag, mapa, tarifa, db_ctx
 
 
-def _get_inactive_sensors_from_parquet(parquet_path: Path = PARQUET_PATH) -> list[dict[str, Any]]:
-    """Consulta opcionalmente consumo_horario.parquet para nombrar sensores inactivos (<= 1 kWh)."""
-    if not parquet_path.exists():
-        return []
+def _get_inactive_sensors_from_db(db_path: str | Path | None = None) -> list[dict[str, Any]]:
+    """Consulta `series_horarias` en `zeia.db` para listar sensores inactivos (<= 1 kWh)."""
     try:
-        df = pl.read_parquet(parquet_path)
-        inactive = (
-            df.group_by(["tablero", "sensor"])
-            .agg(
-                pl.col("consumo_kwh").sum().alias("total_kwh"),
-                pl.len().alias("horas_registradas"),
+        init_db(db_path)
+        with get_connection(db_path) as conn:
+            rows = conn.fetchall_dicts(
+                """
+                SELECT tablero, sensor,
+                       ROUND(COALESCE(SUM(consumo_kwh), 0), 2) AS total_kwh,
+                       COUNT(*) AS horas_registradas
+                FROM series_horarias
+                GROUP BY tablero, sensor
+                HAVING COALESCE(SUM(consumo_kwh), 0) <= 1.0
+                ORDER BY tablero, sensor
+                """
             )
-            .filter(pl.col("total_kwh").fill_null(0.0) <= 1.0)
-            .sort(["tablero", "sensor"])
-            .to_dicts()
-        )
         return [
             {
                 "tablero": str(r["tablero"]),
                 "sensor": str(r["sensor"]),
-                "total_kwh": round(float(r["total_kwh"] or 0.0), 2),
+                "total_kwh": float(r["total_kwh"] or 0.0),
                 "horas_registradas": int(r["horas_registradas"]),
             }
-            for r in inactive
+            for r in rows
         ]
     except Exception:
         return []
@@ -661,11 +690,11 @@ def _resp_horarios_pico(diag: dict[str, Any], rol: RolUsuario) -> str:
     )
 
 
-def _resp_sensores_inactivos(diag: dict[str, Any], rol: RolUsuario, parquet_path: Path = PARQUET_PATH) -> str:
+def _resp_sensores_inactivos(diag: dict[str, Any], rol: RolUsuario, db_path: str | Path | None = None) -> str:
     meta = diag.get("metadata", {})
     activos = int(meta.get("sensores_activos") or 0)
     inactivos_count = int(meta.get("sensores_inactivos") or 0)
-    inactive_list = _get_inactive_sensors_from_parquet(parquet_path)
+    inactive_list = _get_inactive_sensors_from_db(db_path=db_path)
 
     if inactivos_count == 0 and not inactive_list:
         return f"Todos los medidores están reportando con normalidad: tienes {activos} sensores activos y ninguno inactivo."
@@ -773,8 +802,68 @@ def _resp_resumen(diag: dict[str, Any], mapa: dict[str, Any], rol: RolUsuario) -
     )
 
 
+def _resp_unifilar(db_ctx: dict[str, Any], rol: RolUsuario) -> str:
+    unif = db_ctx.get("diagrama_unifilar_jerarquia", {})
+    principales = unif.get("puntos_principales_medicion", [])
+    submed = unif.get("submedidores_nivel_2", [])
+    if not principales:
+        return "Todavía no hay nodos unifilares registrados en la base de datos."
+    raiz = [p for p in principales if p.get("nivel_jerarquia") == 0]
+    n1 = [p for p in principales if p.get("nivel_jerarquia") == 1]
+    raiz_txt = (
+        f"En el nivel 0 está el {raiz[0]['nombre_amigable']} ({raiz[0]['nombre_tablero']}, pico {raiz[0]['potencia_pico_kw']} kW)."
+        if raiz
+        else ""
+    )
+    n1_txt = "; ".join(
+        f"{p['nombre_tablero']} ({p['nombre_amigable']}, medidor {p.get('medidor_asociado')}, pico {p['potencia_pico_kw']} kW)"
+        for p in n1
+    )
+    return (
+        f"Según el diagrama unifilar guardado en base de datos, existen {len(principales)} puntos principales de medición y {len(submed)} submedidores de nivel 2. "
+        f"{raiz_txt} En el nivel 1 operan los alimentadores principales: {n1_txt}. "
+        "Esta jerarquía padre e hijo permite totalizar la planta sin doble conteo."
+    )
+
+
+def _resp_comparativa_mensual(db_ctx: dict[str, Any], rol: RolUsuario) -> str:
+    meses = db_ctx.get("comparativa_mes_a_mes", [])
+    if not meses:
+        return "Aún no hay registros mensuales en la base de datos."
+    resumen_partes = []
+    for m in meses[-4:]:
+        bol = m.get("boleta") or {}
+        fac_txt = f", factura USD {bol['monto_total_consolidado_usd']:,.2f}" if bol.get("monto_total_consolidado_usd") else ""
+        resumen_partes.append(
+            f"{m['periodo']}: {m['kwh_total_telemetria']:,.0f} kWh (pico {m['pico_max_kw']:.1f} kW{fac_txt})"
+        )
+    ultimo = meses[-1]
+    motivo = ultimo.get("motivo_variacion") or ""
+    return (
+        f"Evolución reciente registrada en base de datos: {'; '.join(resumen_partes)}. "
+        f"En el último periodo, {motivo}"
+    )
+
+
+def _resp_proyeccion_mensual(db_ctx: dict[str, Any], rol: RolUsuario) -> str:
+    proys = db_ctx.get("proyecciones_mensuales", {})
+    if not proys:
+        return "Aún no hay proyecciones mensuales calculadas en la base de datos."
+    target_key = next((k for k in proys if "septiembre" in k.lower() or "setiembre" in k.lower()), next(iter(proys)))
+    bucket = proys[target_key]
+    tot = bucket.get("total_planta") or {}
+    tabs = bucket.get("por_tablero", [])
+    tab_txt = ", ".join(f"{t['tablero']} con {t['kwh_proyectado']:,.0f} kWh" for t in tabs[:4])
+    return (
+        f"Para {target_key} proyectamos un consumo total de {tot.get('kwh_proyectado', 0):,.2f} kWh "
+        f"(variación de {tot.get('variacion_pct', 0):+.1f}% respecto a {tot.get('mes_referencia', 'el mes previo')}) "
+        f"y un costo total estimado de USD {tot.get('costo_proyectado_usd', 0):,.2f} (S/ {tot.get('costo_proyectado_pen', 0):,.2f}). "
+        f"El cálculo usa {tot.get('metodo_calculo', 'regresión lineal')}, distribuido en: {tab_txt}."
+    )
+
+
 # =============================================================================
-# CONEXIÓN A GEMINI 2.5 FLASH (RESPUESTA JSON + CONTEXTO DE LOS 3 JSON)
+# CONEXIÓN A GEMINI 2.5 FLASH (MEMORIA CONVERSACIONAL REAL + CONTEXTO DE zeia.db)
 # =============================================================================
 def _resolve_gemini_api_key(override_key: str | None = None) -> str | None:
     if override_key and override_key.strip():
@@ -801,7 +890,13 @@ def _parse_gemini_json(raw_text: str) -> tuple[str | None, list[str]]:
             return resp, sugs
     except Exception:
         pass
-    # Si devolvió texto plano útil sin JSON, lo aprovechamos limpio
+    # Si un JSON vino parcialmente truncado, extraer el valor de "respuesta" sin exponer llaves crudas
+    m_resp = re.search(r'"respuesta"\s*:\s*"((?:[^"\\]|\\.)*)', cleaned, flags=re.DOTALL)
+    if m_resp:
+        extracted = m_resp.group(1).replace('\\n', '\n').replace('\\"', '"')
+        extracted = _strip_markdown(extracted)
+        if extracted:
+            return extracted, []
     plain = _strip_markdown(cleaned)
     return (plain if plain else None), []
 
@@ -809,13 +904,11 @@ def _parse_gemini_json(raw_text: str) -> tuple[str | None, list[str]]:
 def _try_gemini_hybrid(
     pregunta: str,
     rol: RolUsuario,
-    diag: dict[str, Any],
-    mapa: dict[str, Any],
-    tarifa: dict[str, Any],
-    historial: list[dict[str, str]] | None = None,
+    db_ctx: dict[str, Any],
+    historial_db: list[dict[str, Any]] | None = None,
     override_api_key: str | None = None,
 ) -> tuple[str | None, list[str], str | None]:
-    """Llama a gemini-2.5-flash con contexto de diagnostico, mapa_calor y tarifa_actual."""
+    """Llama a gemini-2.5-flash con historial multi-turno (`user` / `model`) y contexto completo de `zeia.db`."""
     api_key = _resolve_gemini_api_key(override_api_key)
     if not api_key:
         return None, [], None
@@ -828,67 +921,62 @@ def _try_gemini_hybrid(
 
     primary_model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
     candidate_models: list[str] = []
-    for m in (primary_model, "gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"):
+    for m in (
+        primary_model,
+        "gemini-2.5-flash",
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash-lite",
+    ):
         if m and m not in candidate_models:
             candidate_models.append(m)
 
     tone = (
-        "Habla como un ingeniero especialista en eficiencia energética: cita tableros, kW, kWh, factor de potencia y anomalías con precisión."
+        "Habla como un ingeniero especialista en eficiencia energética y sistemas de potencia: "
+        "cita tableros, medidores, kW, kWh, factor de potencia, fechas de anomalías y fórmulas con precisión técnica."
         if rol == "ingeniero"
-        else "Habla con tono cálido, amigable y sin tecnicismos para un gerente o dueño de negocio, enfocado en dinero y acciones simples."
+        else "Habla con tono cálido, ejecutivo y claro para un gerente o dueño de negocio, explicando las causas en dinero, ahorro y decisiones prácticas sin perder rigor en las cifras."
     )
+
+    db_json_str = json.dumps(db_ctx, ensure_ascii=False)
     sys_inst = (
-        f"Eres Zeia, el asistente inteligente de Zeia Energy AI. {tone} "
-        "Reglas estrictas de salida: "
-        "1) Responde en español natural, cálido y conciso en máximo 3 a 4 líneas cortas. "
-        "2) NO uses Markdown, ni asteriscos, ni guiones largos, ni viñetas, ni símbolos raros porque tu texto se leerá en voz alta por un motor de voz neuronal. "
-        "3) Si el usuario solo saluda (como hola o cómo estás), salúdalo cálidamente como Zeia sin soltar un reporte largo y pregúntale qué desea revisar. "
-        "4) Usa ÚNICAMENTE los datos reales del JSON adjunto; nunca inventes cifras. "
-        "5) Responde SIEMPRE exclusivamente con un JSON válido con este esquema exacto: "
-        '{"respuesta": "texto fluido de 3 a 4 líneas", "sugerencias": ["pregunta corta 1", "pregunta corta 2", "pregunta corta 3"]}.'
+        f"Eres Zeia, el agente de inteligencia energética de Zeia Energy AI. {tone}\n\n"
+        "REGLAS CRÍTICAS DE COMPORTAMIENTO:\n"
+        "1) RESPONDE CUALQUIER PREGUNTA ABIERTA DEL USUARIO usando ESTRICTAMENTE los datos reales de la base de datos `zeia.db` adjunta abajo. "
+        "NUNCA condiciones, restrinjas ni limites las preguntas del usuario a un menú cerrado.\n"
+        "2) EXPLICA SIEMPRE EL PORQUÉ detrás de los datos: por qué un mes subió o bajó frente a otro (climatización/HVAC, picos, horas punta, días del mes, alza de tarifa en boleta, multas por energía reactiva), "
+        "qué anomalías concretas ocurrieron (fechas, tableros, sensores y causas), cuáles son los puntos principales de medición y jerarquía del diagrama unifilar (`es_punto_medicion_principal`), "
+        "y cuánto se proyecta consumir y gastar en septiembre (y en el mes siguiente) explicando claramente el método de regresión lineal y estacionalidad.\n"
+        "3) MANTÉN CONTINUIDAD REAL DE LA CONVERSACIÓN usando el historial previo (`user` y `model`). Cuando el usuario haga seguimiento (por ejemplo 'con base en eso', 'y ese tablero', 'profundiza'), conecta directamente con los turnos anteriores.\n"
+        "4) Nunca inventes cifras que no estén en la base de datos; si un dato puntual no existe, dilo con honestidad y apoya con los datos reales más cercanos disponibles.\n"
+        "5) Escribe en español natural y fluido, sin Markdown crudo (sin asteriscos, sin almohadillas, sin tablas ASCII) para que pueda leerse tanto en el chat como en voz alta por síntesis neuronal. Sé completo y preciso con las cifras solicitadas, pero conciso y bien estructurado (idealmente 1 a 3 párrafos claros, sin rodeos).\n"
+        "6) Si el usuario únicamente saluda, salúdalo brevemente como Zeia e invítalo a preguntarte lo que necesite.\n"
+        "7) Devuelve SIEMPRE EXCLUSIVAMENTE un JSON válido con este esquema exacto:\n"
+        '{"respuesta": "respuesta completa y clara en español natural", "sugerencias": ["pregunta de seguimiento 1", "pregunta de seguimiento 2", "pregunta de seguimiento 3"]}\n\n'
+        f"BASE DE DATOS ACTUAL (zeia.db):\n{db_json_str}"
     )
 
-    context_payload = {
-        "diagnostico_empresa": diag,
-        "mapa_calor": {
-            "resumen_semaforo": mapa.get("resumen_semaforo", {}),
-            "bloques": [
-                {
-                    "nivel": b.get("nivel"),
-                    "nombre_amigable": b.get("nombre_amigable"),
-                    "nombre_tecnico": b.get("nombre_tecnico"),
-                    "estado": b.get("estado"),
-                    "consumo_mensual_kwh": b.get("consumo_mensual_kwh"),
-                    "costo_estimado_usd": b.get("costo_estimado_usd"),
-                    "pico_maximo_kw": b.get("pico_maximo_kw"),
-                    "factor_potencia": b.get("factor_potencia"),
-                    "alertas": b.get("alertas_resumen"),
-                    "recomendacion": b.get("recomendacion"),
-                }
-                for b in mapa.get("bloques", [])
-            ],
-        },
-        "tarifa_actual": {
-            "cantidad_recibos_procesados": tarifa.get("cantidad_recibos_procesados"),
-            "periodo_historico": tarifa.get("periodo_historico"),
-            "tarifa_efectiva_vigente": tarifa.get("tarifa_efectiva_vigente"),
-            "historico_recibos": tarifa.get("historico_recibos", [])[-6:],
-        },
-    }
+    # Construir `contents` multi-turno con roles `user` y `model`
+    contents: list[Any] = []
+    for msg in (historial_db or [])[-10:]:
+        text = str(msg.get("content") or "").strip()
+        if not text:
+            continue
+        role_raw = str(msg.get("role") or "user").lower()
+        gemini_role = "user" if role_raw == "user" else "model"
+        contents.append(
+            types.Content(
+                role=gemini_role,
+                parts=[types.Part.from_text(text=text)],
+            )
+        )
 
-    hist_txt = ""
-    if historial:
-        lines = [
-            f"{'Usuario' if m.get('role') == 'user' else 'Zeia'}: {m.get('content', '')}"
-            for m in historial[-6:]
-            if m.get("content")
-        ]
-        if lines:
-            hist_txt = "\nHISTORIAL RECIENTE:\n" + "\n".join(lines)
-
-    prompt = (
-        f"CONTEXTO ACTUAL DE LA EMPRESA:\n{json.dumps(context_payload, ensure_ascii=False)}"
-        f"{hist_txt}\n\nPREGUNTA DEL USUARIO (rol={rol}):\n{pregunta}"
+    # Turno actual del usuario
+    contents.append(
+        types.Content(
+            role="user",
+            parts=[types.Part.from_text(text=pregunta)],
+        )
     )
 
     client = genai.Client(api_key=api_key)
@@ -896,11 +984,11 @@ def _try_gemini_hybrid(
         try:
             resp = client.models.generate_content(
                 model=model_name,
-                contents=prompt,
+                contents=contents,
                 config=types.GenerateContentConfig(
                     system_instruction=sys_inst,
-                    temperature=0.35,
-                    max_output_tokens=550,
+                    temperature=0.3,
+                    max_output_tokens=8192,
                     response_mime_type="application/json",
                 ),
             )
@@ -927,17 +1015,32 @@ def responder_chat(
     parquet_path: Path = PARQUET_PATH,
     tarifa_path: Path = TARIFA_PATH,
     api_key: str | None = None,
+    session_id: str | None = None,
+    db_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Chatbot híbrido: usa Gemini 2.5 Flash si hay clave válida, o cae automáticamente al NLP local TF-IDF."""
+    """Agente IA conversacional conectado a `zeia.db`:
+    - Recupera los últimos 10 mensajes de `historial_chat` para el `session_id`.
+    - Construye el contexto completo directamente desde `zeia.db`.
+    - Llama a `gemini-2.5-flash` con memoria multi-turno (`user`/`model`) y guarda el turno en `zeia.db`.
+    - Si no hay API key o falla la red, usa el respaldo local TF-IDF leyendo igualmente de `zeia.db`.
+    """
     pregunta_clean = pregunta.strip()
     if not pregunta_clean:
         raise ValueError("La pregunta no puede estar vacía.")
 
-    diag, mapa, tarifa = _load_latest_files(diagnostico_path, mapa_calor_path, tarifa_path)
-    if not diag and not mapa:
+    active_session_id = (session_id or "").strip() or f"sess_{uuid.uuid4().hex[:12]}"
+    diag, mapa, tarifa, db_ctx = _load_latest_from_db(db_path=db_path)
+
+    has_db_data = bool(
+        diag
+        or mapa
+        or db_ctx.get("comparativa_mes_a_mes")
+        or db_ctx.get("diagrama_unifilar_jerarquia", {}).get("puntos_principales_medicion")
+    )
+    if not has_db_data:
         return {
             "respuesta": (
-                "Todavía no hay datos de ninguna empresa cargados. "
+                "Todavía no hay datos de ninguna empresa cargados en la base de datos. "
                 "Haz clic en Cargar Nueva Empresa para subir tus archivos CSV, boletas PDF y plano unifilar."
             ),
             "sugerencias": [
@@ -945,35 +1048,57 @@ def responder_chat(
                 "¿Qué analiza Zeia Energy AI?",
                 "¿Cómo funciona el mapa de calor?",
             ],
+            "session_id": active_session_id,
             "rol": rol,
             "empresa": None,
             "motor": "nlp_local_tfidf",
             "modelo": "Scikit-Learn TF-IDF + Cosine Similarity",
             "intencion_detectada": "sin_datos",
             "confianza_nlp": 1.0,
+            "historial_mensajes_en_bd": 0,
             "generado_en": datetime.now(timezone.utc).isoformat(),
         }
 
-    empresa = diag.get("metadata", {}).get("empresa") or mapa.get("metadata", {}).get("empresa")
+    empresa = (
+        db_ctx.get("empresa", {}).get("nombre")
+        or diag.get("metadata", {}).get("empresa")
+        or mapa.get("metadata", {}).get("empresa")
+    )
 
-    # 1. Clasificación local rápida (siempre sirve para analítica y sugerencias de respaldo)
+    # Recuperar últimos 10 mensajes persistidos en `historial_chat` para esta sesión
+    historial_db = get_chat_history(active_session_id, limit=10, db_path=db_path)
+    if not historial_db and historial:
+        historial_db = [
+            {"role": "user" if m.get("role") == "user" else "model", "content": str(m.get("content") or "")}
+            for m in historial[-10:]
+            if m.get("content")
+        ]
+
+    # 1. Clasificación local rápida (para analítica y sugerencias de respaldo)
     intent, intent_conf = _NLP_CLASSIFIER.predict_intent(pregunta_clean)
     matched_blocks = _match_blocks_tfidf(pregunta_clean, mapa, top_k=2)
     top_block = matched_blocks[0][0] if matched_blocks else None
     top_block_conf = matched_blocks[0][1] if matched_blocks else 0.0
-    fallback_suggestions = _build_dynamic_suggestions(intent, diag, mapa, rol, matched_block=top_block if top_block_conf >= 0.7 else None)
+    fallback_suggestions = _build_dynamic_suggestions(
+        intent,
+        diag,
+        mapa,
+        rol,
+        matched_block=top_block if top_block_conf >= 0.7 else None,
+    )
 
-    # 2. Intentar Gemini 2.5 Flash (desde api_key opcional o .env / variable de entorno)
+    # 2. Llamar a Gemini 2.5 Flash con historial multi-turno (`user`/`model`) + contexto completo de `zeia.db`
     gemini_text, gemini_sugs, gemini_model = _try_gemini_hybrid(
         pregunta=pregunta_clean,
         rol=rol,
-        diag=diag,
-        mapa=mapa,
-        tarifa=tarifa,
-        historial=historial,
+        db_ctx=db_ctx,
+        historial_db=historial_db,
         override_api_key=api_key,
     )
     if gemini_text:
+        append_chat_message(active_session_id, "user", pregunta_clean, db_path=db_path)
+        append_chat_message(active_session_id, "model", gemini_text, db_path=db_path)
+
         final_sugs = list(gemini_sugs)
         for s in fallback_suggestions:
             if len(final_sugs) >= 3:
@@ -983,16 +1108,18 @@ def responder_chat(
         return {
             "respuesta": gemini_text,
             "sugerencias": final_sugs[:3],
+            "session_id": active_session_id,
             "rol": rol,
             "empresa": empresa,
             "motor": "gemini",
             "modelo": gemini_model,
             "intencion_detectada": intent,
             "confianza_nlp": intent_conf,
+            "historial_mensajes_en_bd": len(historial_db) + 2,
             "generado_en": datetime.now(timezone.utc).isoformat(),
         }
 
-    # 3. Respaldo local inteligente 100% determinista (sin mostrar jamás errores de API al usuario)
+    # 3. Respaldo local determinista leyendo directamente desde `zeia.db`
     detected_label = intent
     final_conf = intent_conf
     sugs_block: dict[str, Any] | None = None
@@ -1003,10 +1130,17 @@ def responder_chat(
         respuesta = _resp_agradecimiento(diag)
     elif intent == "identidad":
         respuesta = _resp_identidad(diag)
+    elif intent == "unifilar":
+        respuesta = _resp_unifilar(db_ctx, rol=rol)
+    elif intent == "comparativa_mensual":
+        respuesta = _resp_comparativa_mensual(db_ctx, rol=rol)
+    elif intent == "proyeccion_mensual":
+        respuesta = _resp_proyeccion_mensual(db_ctx, rol=rol)
     elif intent == "comparacion":
         respuesta = _resp_comparacion(diag, mapa, matched_blocks, rol=rol)
     elif top_block is not None and (
-        top_block_conf >= 0.70 or (top_block_conf > intent_conf and intent not in {"gastos", "anomalias", "ahorros", "sensores_inactivos", "tarifas"})
+        top_block_conf >= 0.70
+        or (top_block_conf > intent_conf and intent not in {"gastos", "anomalias", "ahorros", "sensores_inactivos", "tarifas"})
     ):
         respuesta = _resp_bloque_especifico(top_block, rol=rol)
         detected_label = f"tablero_especifico:{top_block['nombre_amigable']}"
@@ -1030,7 +1164,7 @@ def responder_chat(
     elif intent == "horarios_pico":
         respuesta = _resp_horarios_pico(diag, rol=rol)
     elif intent == "sensores_inactivos":
-        respuesta = _resp_sensores_inactivos(diag, rol=rol, parquet_path=parquet_path)
+        respuesta = _resp_sensores_inactivos(diag, rol=rol, db_path=db_path)
     elif intent == "reactiva_fp":
         respuesta = _resp_reactiva_fp(diag, rol=rol)
     elif intent == "pronostico":
@@ -1040,16 +1174,21 @@ def responder_chat(
     else:
         respuesta = _resp_resumen(diag, mapa, rol=rol)
 
+    respuesta_clean = _strip_markdown(respuesta)
+    append_chat_message(active_session_id, "user", pregunta_clean, db_path=db_path)
+    append_chat_message(active_session_id, "model", respuesta_clean, db_path=db_path)
     sugerencias = _build_dynamic_suggestions(intent, diag, mapa, rol, matched_block=sugs_block)
 
     return {
-        "respuesta": _strip_markdown(respuesta),
+        "respuesta": respuesta_clean,
         "sugerencias": sugerencias[:3],
+        "session_id": active_session_id,
         "rol": rol,
         "empresa": empresa,
         "motor": "nlp_local_tfidf",
         "modelo": "Scikit-Learn TF-IDF + Cosine Similarity",
         "intencion_detectada": detected_label,
         "confianza_nlp": final_conf,
+        "historial_mensajes_en_bd": len(historial_db) + 2,
         "generado_en": datetime.now(timezone.utc).isoformat(),
     }

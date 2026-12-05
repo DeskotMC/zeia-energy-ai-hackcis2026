@@ -378,6 +378,17 @@
 
     <!-- Right Actions -->
     <div class="order-2 lg:order-3 flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <button id="btnLiveTelemetryToggle" type="button" onclick="toggleLiveTelemetrySim()" title="Simular flujo IoT/MQTT en tiempo real hacia zeia.db cada 3 s"
+        class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-300 text-xs font-bold shadow-xs transition-all whitespace-nowrap">
+        <span id="liveToggleDot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+        <span id="liveToggleLabelDesktop" class="hidden md:inline">📡 Simular Sensores en Vivo</span>
+        <span id="liveToggleLabelMobile" class="md:hidden">📡 Vivo</span>
+      </button>
+      <button id="btnOpenDbModal" type="button" onclick="openDbStatusModal()" title="Inspeccionar tablas y lecturas en tiempo real de data/zeia.db"
+        class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-800 border border-slate-300 hover:border-indigo-300 text-xs font-bold shadow-xs transition-all whitespace-nowrap">
+        <span class="hidden md:inline">🗄️ Base de Datos</span>
+        <span class="md:hidden">🗄️ BD</span>
+      </button>
       <button type="button" onclick="scrollToZeiaMobile()"
         class="lg:hidden inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
         <span>🤖</span><span>ZEIA</span>
@@ -400,6 +411,21 @@
       </button>
     </div>
   </header>
+
+  <!-- Live IoT Telemetry Real-Time Indicator Strip (visible when streaming to zeia.db) -->
+  <div id="liveTelemetryBanner" class="hidden shrink-0 bg-emerald-950 text-emerald-50 border-b border-emerald-800 px-4 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-extrabold shrink-0">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        ● En vivo (BD actualizada)
+      </span>
+      <span id="liveTelemetryReadingText" class="font-mono text-emerald-100 truncate">Conectando flujo IoT → POST /api/v1/telemetry...</span>
+    </div>
+    <div class="flex items-center gap-2 shrink-0">
+      <span id="liveTelemetryAlertPill" class="hidden px-2 py-0.5 rounded-full bg-rose-500/25 border border-rose-400/60 text-rose-200 font-bold"></span>
+      <span id="liveTelemetryCountPill" class="px-2 py-0.5 rounded-full bg-white/10 text-emerald-200 font-mono font-semibold">0 lecturas</span>
+    </div>
+  </div>
 
   <!-- ======================================================================= -->
   <!-- 1. RESPONSIVE LAYOUT: 1 COLUMN ON MOBILE, 2 COLUMNS (65% / 35%) ON PC  -->
@@ -674,43 +700,78 @@
       <!-- ================================================================= -->
       <div id="engineerView" class="hidden space-y-5">
 
-        <!-- TOP: INTERACTIVE 2D SCHEMATIC UNIFILAR DIAGRAM (HTML + ORTHOGONAL SVG) -->
+        <!-- TOP: INTERACTIVE 2D SCHEMATIC UNIFILAR DIAGRAM (ZOOM + PAN + FULL DXF TOPOLOGY) -->
         <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
                 <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-blue-100 text-blue-800">Esquemático 2D</span>
-                <h2 class="text-base font-extrabold text-slate-900">Diagrama Unifilar Eléctrico Interactivo</h2>
+                <h2 class="text-base font-extrabold text-slate-900">Diagrama Unifilar Eléctrico Completo</h2>
+                <span id="techTopologyCountBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200">—</span>
               </div>
-              <p class="text-xs text-slate-500 mt-0.5">Haz clic en cualquier tablero o carga para inspeccionar su curva horaria y anomalías técnicas abajo.</p>
+              <p class="text-xs text-slate-500 mt-0.5">Usa la rueda del mouse o los controles para hacer zoom, arrastra para recorrer todo el plano y haz clic en cualquier nodo.</p>
             </div>
-            <div id="techSummaryChips" class="flex items-center gap-2 text-[11px] font-bold"></div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div id="techSummaryChips" class="flex items-center gap-1.5 text-[11px] font-bold"></div>
+              <!-- Quick Filter: Solo con sensor vs Todo el plano (DXF) -->
+              <div class="inline-flex items-center bg-slate-100 border border-slate-200 rounded-lg p-0.5 text-[11px] font-bold">
+                <button id="btnSchFilterSensor" type="button" onclick="setSchematic2DFilter('sensor')"
+                  class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition whitespace-nowrap">Solo con sensor</button>
+                <button id="btnSchFilterAll" type="button" onclick="setSchematic2DFilter('all')"
+                  class="px-2.5 py-1 rounded-md bg-blue-600 text-white shadow-xs transition whitespace-nowrap">Todo el plano (DXF)</button>
+              </div>
+              <!-- Zoom & Pan Controls -->
+              <div class="inline-flex items-center gap-1 bg-slate-100 border border-slate-200 rounded-lg p-1">
+                <button type="button" onclick="zoomSchematic2D(-0.15)" title="Alejar (−)"
+                  class="w-7 h-7 rounded-md bg-white hover:bg-slate-200 text-slate-800 font-extrabold text-sm flex items-center justify-center shadow-xs transition">−</button>
+                <span id="schematicZoomLabel" class="text-[11px] font-mono font-bold text-slate-700 px-1.5 min-w-[44px] text-center">100%</span>
+                <button type="button" onclick="zoomSchematic2D(0.15)" title="Acercar (+)"
+                  class="w-7 h-7 rounded-md bg-white hover:bg-slate-200 text-slate-800 font-extrabold text-sm flex items-center justify-center shadow-xs transition">+</button>
+                <button type="button" onclick="fitSchematic2DToScreen()" title="Ajustar todo el diagrama a la pantalla"
+                  class="px-2.5 h-7 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold transition whitespace-nowrap">Ajustar a pantalla</button>
+              </div>
+            </div>
           </div>
 
-          <!-- Clear Horizontal Color Legend Bar (Modo Técnico) -->
-          <div class="px-5 py-2 bg-slate-50/95 border-b border-slate-200 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-slate-700">
+          <!-- Clear Horizontal Color & Main Measurement Point Legend Bar (Modo Técnico) -->
+          <div class="px-5 py-2 bg-slate-50/95 border-b border-slate-200 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-700">
+            <div class="flex items-center gap-1.5">
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-extrabold">⚡ Medidor Principal</span>
+              <span>Punto principal de medición del unifilar</span>
+            </div>
             <div class="flex items-center gap-1.5">
               <span aria-hidden="true">🔴</span>
-              <span><strong class="text-rose-700">Rojo:</strong> Alerta urgente (picos altos o fugas de dinero que requieren acción inmediata).</span>
+              <span><strong class="text-rose-700">Rojo:</strong> Alerta urgente</span>
             </div>
             <div class="flex items-center gap-1.5">
               <span aria-hidden="true">🟡</span>
-              <span><strong class="text-amber-700">Amarillo:</strong> Atención (gasto elevado o consumo en horario caro que se puede optimizar).</span>
+              <span><strong class="text-amber-700">Amarillo:</strong> Atención</span>
             </div>
             <div class="flex items-center gap-1.5">
               <span aria-hidden="true">🟢</span>
-              <span><strong class="text-emerald-700">Verde:</strong> Consumo normal y eficiente (sin problemas detectados).</span>
+              <span><strong class="text-emerald-700">Verde:</strong> Normal</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span>
+              <span><strong class="text-slate-600">Plano DXF:</strong> Nodo estructural sin sensor directo</span>
             </div>
           </div>
 
-          <!-- 2D Schematic Canvas with Orthogonal Busbar SVG -->
-          <div class="p-4 sm:p-5 bg-slate-50/90 overflow-x-auto">
-            <div id="schematic2dCanvas" class="relative min-w-[700px]">
-              <svg id="schematic2dSvg" class="absolute inset-0 w-full h-full pointer-events-none z-0" aria-hidden="true"></svg>
-              <!-- Level 0: Suministro Principal -->
-              <div id="schLevel0" class="relative z-10 flex justify-center mb-10"></div>
-              <!-- Level 1 (Tableros) + Level 2 (Cargas) -->
-              <div id="schBranches" class="relative z-10 grid gap-4 items-start"></div>
+          <!-- 2D Interactive CAD Viewport (Zoom + Drag Pan + Full Orthogonal Busbar SVG) -->
+          <div id="schematic2dViewport"
+            class="relative w-full h-[540px] bg-slate-50 overflow-hidden select-none cursor-grab active:cursor-grabbing"
+            style="background-image: radial-gradient(#cbd5e1 1px, transparent 1px); background-size: 20px 20px;">
+            <div id="schematic2dTransform" class="absolute top-0 left-0 origin-top-left will-change-transform">
+              <div id="schematic2dCanvas" class="relative inline-block p-8 min-w-[760px]">
+                <svg id="schematic2dSvg" class="absolute inset-0 w-full h-full pointer-events-none z-0" aria-hidden="true"></svg>
+                <!-- Level 0: Suministro Principal / Subestación -->
+                <div id="schLevel0" class="relative z-10 flex justify-center mb-12"></div>
+                <!-- Level 1 (Tableros Principales) + Level 2 (Subtableros y Circuitos) -->
+                <div id="schBranches" class="relative z-10 flex flex-nowrap gap-5 items-start justify-center"></div>
+              </div>
+            </div>
+            <div class="pointer-events-none absolute bottom-2.5 left-3 px-2.5 py-1 rounded-lg bg-white/90 border border-slate-200 text-[10px] font-semibold text-slate-500 shadow-xs">
+              🖱️ Arrastra para mover · Rueda para zoom
             </div>
           </div>
         </section>
@@ -813,11 +874,12 @@
               class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition" aria-label="Configuración de IA">
               <span class="text-sm leading-none">⚙️</span>
             </button>
-            <button type="button" onclick="clearChatHistory()" title="Limpiar conversación"
-              class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <button id="btnNewConversation" type="button" onclick="clearChatHistory()" title="Iniciar nueva conversación y limpiar historial"
+              class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 text-[10px] font-bold transition">
+              <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
+              <span>Nueva conversación</span>
             </button>
           </div>
         </div>
@@ -897,6 +959,102 @@
       <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
     </svg>
   </button>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL: INSPECTOR DE BASE DE DATOS EN VIVO (zeia.db) -->
+  <!-- ======================================================================= -->
+  <div id="dbStatusModal" onclick="if (event.target === this) closeDbStatusModal()" class="fixed inset-0 hidden items-center justify-center p-3 sm:p-4 bg-slate-900/55 backdrop-blur-sm z-50">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 sm:px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/80">
+        <div>
+          <div class="flex items-center gap-2">
+            <h3 class="text-base sm:text-lg font-extrabold text-slate-900">🗄️ Base de Datos en Vivo</h3>
+            <span id="dbModalEngineBadge" class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[11px] font-bold">SQLite</span>
+          </div>
+          <p id="dbModalSubtitle" class="text-xs text-slate-500 mt-0.5">Consultando GET /api/v1/db-status...</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnRefreshDbModal" type="button" onclick="refreshDbStatusModal()"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition">
+            <span>🔄</span><span>Actualizar</span>
+          </button>
+          <button type="button" onclick="closeDbStatusModal()"
+            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition">✕</button>
+        </div>
+      </div>
+
+      <div class="p-5 sm:p-6 overflow-y-auto space-y-5">
+        <!-- Summary Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Archivo / Motor</p>
+            <p id="dbStatFile" class="mt-1 text-xs font-extrabold text-slate-900 font-mono truncate">data/zeia.db</p>
+          </div>
+          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Tamaño</p>
+            <p id="dbStatSize" class="mt-1 text-sm font-extrabold text-slate-900">—</p>
+          </div>
+          <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Tablas Activas</p>
+            <p id="dbStatTables" class="mt-1 text-sm font-extrabold text-indigo-700">—</p>
+          </div>
+          <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Total de Filas</p>
+            <p id="dbStatRows" class="mt-1 text-sm font-extrabold text-emerald-800">—</p>
+          </div>
+        </div>
+
+        <!-- Tables Breakdown -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Tablas en zeia.db</h4>
+            <span id="dbModalUpdatedAt" class="text-[11px] font-mono text-slate-400"></span>
+          </div>
+          <div class="overflow-x-auto rounded-xl border border-slate-200">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-100/90 text-slate-600 border-b border-slate-200">
+                  <th class="px-3.5 py-2 font-bold">Tabla</th>
+                  <th class="px-3.5 py-2 font-bold">Contenido</th>
+                  <th class="px-3.5 py-2 font-bold text-right">Filas</th>
+                </tr>
+              </thead>
+              <tbody id="dbModalTablesBody" class="divide-y divide-slate-100 bg-white">
+                <tr><td colspan="3" class="px-4 py-6 text-center text-slate-400">Cargando tablas...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Latest 5 Live Telemetry Readings -->
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Últimas 5 lecturas en tiempo real (telemetria_vivo)</h4>
+            <button type="button" onclick="toggleLiveTelemetrySim()"
+              class="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 underline">
+              Activar / pausar simulación IoT
+            </button>
+          </div>
+          <div id="dbModalLiveContainer" class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-100/90 text-slate-600 border-b border-slate-200">
+                  <th class="px-3 py-2 font-bold">Hora</th>
+                  <th class="px-3 py-2 font-bold">Sensor / Tablero</th>
+                  <th class="px-3 py-2 font-bold text-right">kW</th>
+                  <th class="px-3 py-2 font-bold text-right">FP</th>
+                  <th class="px-3 py-2 font-bold text-center">Estado</th>
+                </tr>
+              </thead>
+              <tbody id="dbModalLiveBody" class="divide-y divide-slate-100">
+                <tr><td colspan="5" class="px-4 py-5 text-center text-slate-400">Consultando lecturas recientes...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- ======================================================================= -->
   <!-- MODAL: CARGAR NUEVA EMPRESA -->
@@ -1033,6 +1191,13 @@
         pill: 'bg-emerald-100 text-emerald-800 border border-emerald-200',
         dot: 'bg-emerald-500',
         recBox: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+      },
+      sin_telemetria: {
+        label: 'Estructural (Plano)',
+        hex: 0x64748b, emissive: 0x334155, cssColor: '#64748b',
+        pill: 'bg-slate-100 text-slate-700 border border-slate-300',
+        dot: 'bg-slate-400',
+        recBox: 'bg-slate-50 border-slate-200 text-slate-700',
       }
     };
 
@@ -1186,12 +1351,12 @@
         `Ahorro inmediato: ${fmtUSD(res.ahorro_mensual_estimado_usd)}/mes`;
 
       const sourceLabels = {
-        plano_dxf: 'Plano DXF',
-        plano_pdf: 'Plano PDF',
+        plano_dxf: 'Jerarquía Unifilar DXF',
+        plano_pdf: 'Jerarquía Unifilar PDF',
         respaldo_jerarquia_sensores: 'Jerarquía sensores',
       };
       document.getElementById('topologySourceBadge').textContent =
-        sourceLabels[mapMeta.fuente_topologia] || 'Automático';
+        mapMeta.etiqueta_fuente || sourceLabels[mapMeta.fuente_topologia] || 'Automático';
     }
 
     // =========================================================================
@@ -1199,23 +1364,59 @@
     // =========================================================================
     function renderQuickBlocksStrip() {
       const strip = document.getElementById('quickBlocksStrip');
-      const bloques = state.mapaCalor?.bloques || [];
-      strip.innerHTML = bloques.map(b => {
+      const allBloques = state.mapaCalor?.bloques || [];
+      // Vista Ejecutiva 3D limpia: SOLO Puntos Principales de Medición + tableros con telemetría activa (sin los ~38 nodos grises del DXF)
+      const activeAndPrimary = allBloques.filter(b =>
+        b.nivel === 0
+        || (b.tiene_telemetria !== false && b.estado !== 'sin_telemetria')
+        || (b.es_punto_medicion_principal === true && ['TR-1', 'TR-2', 'TG-TR1', 'TG-TR2', 'TGE-TR1', 'TTA-TI'].includes(b.nombre_tecnico))
+      );
+      // Ordenar: Nivel 0 -> Nivel 1 -> Nivel 2 por consumo descendente, máx 14 píldoras directas
+      const sorted = activeAndPrimary.slice().sort((a, b) => {
+        if (a.nivel !== b.nivel) return a.nivel - b.nivel;
+        return Number(b.consumo_mensual_kwh || 0) - Number(a.consumo_mensual_kwh || 0);
+      });
+      const visiblePills = sorted.slice(0, 14);
+      const overflowNodes = sorted.slice(14);
+      const totalDxfNodes = allBloques.length;
+
+      const pillsHtml = visiblePills.map(b => {
         const emoji = getEquipmentEmoji(b);
         const st = STATUS_STYLES[b.estado] || STATUS_STYLES.verde;
         const isSel = b.id === state.selectedBlockId;
+        const isMain = Boolean(b.es_punto_medicion_principal);
         const dimCls = state.statusFilter !== 'todos' && b.estado !== state.statusFilter && b.nivel > 0 ? 'opacity-35' : '';
+        const label = b.nivel <= 1 ? (b.nombre_tecnico || b.nombre_amigable) : b.nombre_amigable;
         return `
           <button type="button" onclick="selectBlockInUnifiedPanel('${escapeHtml(b.id)}', true)"
             class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition ${dimCls} ${
-              isSel ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'bg-white hover:bg-blue-50 text-slate-700 border-slate-200'
+              isSel
+                ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                : (isMain ? 'bg-blue-50/60 hover:bg-blue-100/70 text-blue-950 border-blue-200' : 'bg-white hover:bg-blue-50 text-slate-700 border-slate-200')
             }">
             <span>${emoji}</span>
-            <span>${escapeHtml(b.nombre_amigable)}</span>
+            <span class="max-w-[165px] truncate">${escapeHtml(label)}</span>
             <span class="w-1.5 h-1.5 rounded-full ${isSel ? 'bg-white' : st.dot}"></span>
           </button>
         `;
       }).join('');
+
+      const overflowHtml = overflowNodes.length > 0 ? `
+        <select onchange="if(this.value) selectBlockInUnifiedPanel(this.value, true)"
+          class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="">+ ${overflowNodes.length} sensores más...</option>
+          ${overflowNodes.map(b => `<option value="${escapeHtml(b.id)}" ${b.id === state.selectedBlockId ? 'selected' : ''}>${escapeHtml(b.nombre_amigable)} (${fmtNum(b.consumo_mensual_kwh, 0)} kWh/m)</option>`).join('')}
+        </select>
+      ` : '';
+
+      const techShortcutHtml = totalDxfNodes > visiblePills.length ? `
+        <button type="button" onclick="setMode('ingeniero')"
+          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] font-bold transition">
+          📐 Ver ${totalDxfNodes} tableros DXF en Vista Técnica →
+        </button>
+      ` : '';
+
+      strip.innerHTML = pillsHtml + overflowHtml + techShortcutHtml;
     }
 
     function selectBlockInUnifiedPanel(blockId, focusCamera = false) {
@@ -1356,30 +1557,16 @@
         controls = new THREE.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.08;
-        controls.maxPolarAngle = Math.PI / 2.1;
-        controls.minDistance = 10;
-        controls.maxDistance = 52;
+        controls.maxPolarAngle = Math.PI / 2.08;
+        controls.minDistance = 12;
+        controls.maxDistance = 95;
       }
 
-      const platformGeo = new THREE.BoxGeometry(27, 0.6, 18.5);
-      const platform = new THREE.Mesh(platformGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.05 }));
-      platform.position.set(0, -0.3, 0.8);
-      platform.receiveShadow = true;
-      scene.add(platform);
-
-      const trimLine = new THREE.LineSegments(
-        new THREE.EdgesGeometry(platformGeo),
-        new THREE.LineBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.28 })
-      );
-      trimLine.position.copy(platform.position);
-      scene.add(trimLine);
-
-      const grid = new THREE.GridHelper(25, 25, 0xcbd5e1, 0xe2e8f0);
-      grid.position.set(0, 0.01, 0.8);
-      scene.add(grid);
+      const platformGroup = new THREE.Group();
+      scene.add(platformGroup);
 
       const selRing = new THREE.Mesh(
-        new THREE.RingGeometry(1.18, 1.52, 32),
+        new THREE.RingGeometry(1.25, 1.62, 32),
         new THREE.MeshBasicMaterial({ color: 0x2563eb, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
       );
       selRing.rotation.x = -Math.PI / 2;
@@ -1391,9 +1578,10 @@
       scene.add(contentGroup);
 
       Object.assign(threeCtx, {
-        scene, camera, renderer, controls, contentGroup, selectionRing: selRing,
+        scene, camera, renderer, controls, contentGroup, platformGroup, selectionRing: selRing,
+        blockVisuals: {},
         raycaster: new THREE.Raycaster(), pointer: new THREE.Vector2(), clock: new THREE.Clock(),
-        defaultTarget: new THREE.Vector3(0, 1.2, 0.8), defaultCamPos: new THREE.Vector3(0, 17, 23),
+        defaultTarget: new THREE.Vector3(0, 1.2, 0.8), defaultCamPos: new THREE.Vector3(0, 22, 34),
         initialized: true,
       });
 
@@ -1506,35 +1694,97 @@
         if (obj.geometry) obj.geometry.dispose();
         if (obj.material) { if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose()); else obj.material.dispose(); }
       }
-      threeCtx.interactiveMeshes = []; threeCtx.blockPosMap = {}; threeCtx.pulseParticles = []; threeCtx.redBeacons = [];
+      if (threeCtx.platformGroup) {
+        while (threeCtx.platformGroup.children.length > 0) {
+          const obj = threeCtx.platformGroup.children.pop();
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) { if (Array.isArray(obj.material)) obj.material.forEach(m => m.dispose()); else obj.material.dispose(); }
+        }
+      }
+      threeCtx.interactiveMeshes = []; threeCtx.blockPosMap = {}; threeCtx.blockVisuals = {}; threeCtx.pulseParticles = []; threeCtx.redBeacons = [];
 
-      const bloques = state.mapaCalor.bloques || [];
-      const conexiones = state.mapaCalor.conexiones || [];
+      const allBloques = state.mapaCalor.bloques || [];
+      // Incluir todos los Puntos Principales de Medición (MT 22.9kV, TR-1, TR-2, TG-TR1, TG-TR2, TGE-TR1, TTA-TI, TG-E)
+      // + todos los subtableros con telemetría activa
+      const bloques = allBloques.filter(b =>
+        b.nivel === 0
+        || (b.tiene_telemetria !== false && b.estado !== 'sin_telemetria')
+        || b.es_punto_medicion_principal === true
+      );
+      const visibleIds = new Set(bloques.map(b => b.id));
+      const conexiones = (state.mapaCalor.conexiones || []).filter(c => visibleIds.has(c.origen) && visibleIds.has(c.destino));
       const byId = Object.fromEntries(bloques.map(b => [b.id, b]));
       const root = bloques.find(b => b.nivel === 0);
       const level1 = bloques.filter(b => b.nivel === 1);
       const childrenOf = {};
       conexiones.forEach(c => { if (!childrenOf[c.origen]) childrenOf[c.origen] = []; if (byId[c.destino]) childrenOf[c.origen].push(byId[c.destino]); });
 
+      // Layout proporcional balanceado por ancho real de cada subárbol (evita amontonamiento en la izquierda)
       const coords = {};
-      if (root) coords[root.id] = { x: 0, z: -5.6 };
-      const l1Count = Math.max(level1.length, 1);
-      const l1Span = Math.min(19.5, (l1Count - 1) * 6.0);
-      level1.forEach((area, i) => {
-        const x = l1Count === 1 ? 0 : (-l1Span / 2) + (i * (l1Span / (l1Count - 1)));
-        coords[area.id] = { x, z: -0.4 };
-        const kids = childrenOf[area.id] || [];
-        if (kids.length > 0) {
-          const perRow = kids.length <= 2 ? kids.length : 2;
-          kids.forEach((kid, kIdx) => {
-            const row = Math.floor(kIdx / perRow), col = kIdx % perRow;
-            const colsInRow = Math.min(perRow, kids.length - row * perRow);
-            coords[kid.id] = { x: x + (col - (colsInRow - 1) / 2) * 2.5, z: 3.6 + row * 2.55 };
-          });
-        }
+      const kidXStep = 4.3;
+      const kidZStep = 3.9;
+      const branchGap = 3.2;
+      const minBranchW = 5.4;
+
+      const branchLayouts = level1.map((area) => {
+        const kids = (childrenOf[area.id] || []).slice().sort((a, b) => Number(b.consumo_mensual_kwh || 0) - Number(a.consumo_mensual_kwh || 0));
+        const cols = kids.length >= 7 ? 3 : (kids.length >= 2 ? 2 : 1);
+        const width = kids.length > 0 ? Math.max(minBranchW, (cols - 1) * kidXStep + 4.4) : minBranchW;
+        return { area, kids, cols, width };
       });
 
+      const totalWidth = branchLayouts.reduce((acc, br) => acc + br.width, 0) + Math.max(0, branchLayouts.length - 1) * branchGap;
+      let cursorX = -totalWidth / 2;
+
+      branchLayouts.forEach((br) => {
+        const centerX = cursorX + br.width / 2;
+        coords[br.area.id] = { x: centerX, z: -2.0 };
+        br.kids.forEach((kid, kIdx) => {
+          const row = Math.floor(kIdx / br.cols);
+          const col = kIdx % br.cols;
+          const colsInRow = Math.min(br.cols, br.kids.length - row * br.cols);
+          const kx = centerX + (col - (colsInRow - 1) / 2) * kidXStep;
+          const kz = 4.2 + row * kidZStep;
+          coords[kid.id] = { x: kx, z: kz };
+        });
+        cursorX += br.width + branchGap;
+      });
+
+      if (root) coords[root.id] = { x: 0, z: -10.8 };
+
+      // Plataforma blanca y cuadrícula auto-ajustadas para cubrir uniformemente todo el árbol
+      const allPts = Object.values(coords);
+      const minX = allPts.length ? Math.min(...allPts.map(p => p.x)) : -14;
+      const maxX = allPts.length ? Math.max(...allPts.map(p => p.x)) : 14;
+      const minZ = allPts.length ? Math.min(...allPts.map(p => p.z)) : -10;
+      const maxZ = allPts.length ? Math.max(...allPts.map(p => p.z)) : 12;
+      const platW = Math.max(30, (maxX - minX) + 10);
+      const platD = Math.max(22, (maxZ - minZ) + 10);
+      const platCX = (minX + maxX) / 2;
+      const platCZ = (minZ + maxZ) / 2;
+
+      if (threeCtx.platformGroup) {
+        const platformGeo = new THREE.BoxGeometry(platW, 0.6, platD);
+        const platform = new THREE.Mesh(platformGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.05 }));
+        platform.position.set(platCX, -0.3, platCZ);
+        platform.receiveShadow = true;
+        threeCtx.platformGroup.add(platform);
+
+        const trimLine = new THREE.LineSegments(
+          new THREE.EdgesGeometry(platformGeo),
+          new THREE.LineBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.28 })
+        );
+        trimLine.position.copy(platform.position);
+        threeCtx.platformGroup.add(trimLine);
+
+        const gridSize = Math.ceil(Math.max(platW, platD));
+        const grid = new THREE.GridHelper(gridSize, Math.round(gridSize / 2), 0xcbd5e1, 0xe2e8f0);
+        grid.position.set(platCX, 0.01, platCZ);
+        threeCtx.platformGroup.add(grid);
+      }
+
       const maxKwh = Math.max(1, ...bloques.filter(b => b.nivel > 0).map(b => Number(b.consumo_mensual_kwh || 0)));
+      const l1IndexMap = Object.fromEntries(level1.map((b, i) => [b.id, i]));
 
       bloques.forEach(b => {
         const pos = coords[b.id] || { x: 0, z: 0 };
@@ -1543,12 +1793,13 @@
         const isRoot = b.nivel === 0, isL1 = b.nivel === 1;
         const dimmed = state.statusFilter !== 'todos' && b.estado !== state.statusFilter && b.nivel > 0;
         const r = Math.sqrt(Math.max(0, Number(b.consumo_mensual_kwh || 0)) / maxKwh);
-        const h = isRoot ? 3.5 : ((isL1 ? 1.4 : 0.85) + r * (isL1 ? 2.5 : 1.9));
-        const w = isRoot ? 2.4 : (isL1 ? 1.85 : 1.28);
-        const d = isRoot ? 1.9 : (isL1 ? 1.55 : 1.18);
+        const h = isRoot ? 3.8 : ((isL1 ? 1.55 : 0.9) + r * (isL1 ? 2.6 : 2.0));
+        const w = isRoot ? 2.8 : (isL1 ? 2.05 : 1.38);
+        const d = isRoot ? 2.1 : (isL1 ? 1.65 : 1.24);
 
-        const pad = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, 0.12, d + 0.25), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65 }));
-        pad.position.set(pos.x, 0.06, pos.z); pad.receiveShadow = true;
+        const padColor = b.es_punto_medicion_principal ? 0xdbeafe : 0xe2e8f0;
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, 0.14, d + 0.35), new THREE.MeshStandardMaterial({ color: padColor, roughness: 0.6 }));
+        pad.position.set(pos.x, 0.07, pos.z); pad.receiveShadow = true;
         threeCtx.contentGroup.add(pad);
 
         const boxGeo = new THREE.BoxGeometry(w, h, d);
@@ -1557,7 +1808,7 @@
           roughness: 0.28, metalness: 0.16, transparent: dimmed, opacity: dimmed ? 0.2 : 0.96,
         });
         const mesh = new THREE.Mesh(boxGeo, boxMat);
-        mesh.position.set(pos.x, 0.12 + h / 2, pos.z);
+        mesh.position.set(pos.x, 0.14 + h / 2, pos.z);
         mesh.castShadow = !dimmed; mesh.receiveShadow = true;
         mesh.userData = { blockId: b.id, baseEmissive: boxMat.emissiveIntensity };
         threeCtx.contentGroup.add(mesh);
@@ -1566,22 +1817,29 @@
         wire.position.copy(mesh.position); threeCtx.contentGroup.add(wire);
 
         if (b.estado === 'rojo' && !dimmed) {
-          const beacon = new THREE.Mesh(new THREE.TorusGeometry(w * 0.5, 0.055, 10, 28), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85 }));
+          const beacon = new THREE.Mesh(new THREE.TorusGeometry(w * 0.52, 0.06, 10, 28), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85 }));
           beacon.rotation.x = Math.PI / 2;
-          beacon.position.set(pos.x, 0.18 + h + 0.26, pos.z);
+          beacon.position.set(pos.x, 0.2 + h + 0.26, pos.z);
           beacon.userData = { baseY: beacon.position.y };
           threeCtx.contentGroup.add(beacon); threeCtx.redBeacons.push(beacon);
         }
 
-        // Clear Equipment Icon Labels on EVERY block (full badge on L0/L1, compact icon pill on L2)
+        // Etiquetas nítidas sin superposición (altura escalonada en L1 para evitar solapamientos)
+        let labelSprite = null;
         if (!dimmed) {
-          const sprite = createIconLabelSprite(emoji, b.nombre_amigable, `${fmtUSD(b.costo_estimado_usd)}/mes`, b.estado, b.nivel === 2);
-          sprite.position.set(pos.x, 0.18 + h + (isRoot ? 1.1 : (isL1 ? 0.9 : 0.62)), pos.z);
-          threeCtx.contentGroup.add(sprite);
+          const shortTitle = isRoot ? 'Media Tensión 22.9 kV' : (isL1 ? b.nombre_tecnico : b.nombre_tecnico);
+          const subLine = b.tiene_telemetria !== false && b.estado !== 'sin_telemetria'
+            ? `${fmtUSD(b.costo_estimado_usd)}/mes`
+            : (b.capacidad_plano || 'Punto Principal DXF');
+          labelSprite = createIconLabelSprite(emoji, shortTitle, subLine, b.estado, b.nivel === 2);
+          const staggerY = isL1 && (l1IndexMap[b.id] % 2 === 1) ? 0.95 : 0.0;
+          labelSprite.position.set(pos.x, 0.2 + h + (isRoot ? 1.25 : (isL1 ? 1.05 + staggerY : 0.72)), pos.z);
+          threeCtx.contentGroup.add(labelSprite);
         }
 
         threeCtx.interactiveMeshes.push(mesh);
         threeCtx.blockPosMap[b.id] = new THREE.Vector3(pos.x, 0.2, pos.z);
+        threeCtx.blockVisuals[b.id] = { mesh, wire, pad, labelSprite, block: b, baseH: h, baseW: w, baseD: d, pos };
       });
 
       conexiones.forEach((edge, idx) => {
@@ -1590,18 +1848,18 @@
         const st = STATUS_STYLES[edge.estado] || STATUS_STYLES.verde;
         const dimmed = state.statusFilter !== 'todos' && edge.estado !== state.statusFilter;
         const curve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(p1.x, 0.18, p1.z),
-          new THREE.Vector3((p1.x + p2.x) / 2, 0.26, p1.z + (p2.z - p1.z) * 0.55),
-          new THREE.Vector3(p2.x, 0.18, p2.z),
+          new THREE.Vector3(p1.x, 0.2, p1.z),
+          new THREE.Vector3((p1.x + p2.x) / 2, 0.34, p1.z + (p2.z - p1.z) * 0.52),
+          new THREE.Vector3(p2.x, 0.2, p2.z),
         ]);
         threeCtx.contentGroup.add(new THREE.Mesh(
-          new THREE.TubeGeometry(curve, 20, 0.065, 8, false),
-          new THREE.MeshBasicMaterial({ color: st.hex, transparent: true, opacity: dimmed ? 0.14 : 0.85 })
+          new THREE.TubeGeometry(curve, 24, 0.075, 8, false),
+          new THREE.MeshBasicMaterial({ color: st.hex, transparent: true, opacity: dimmed ? 0.14 : 0.88 })
         ));
         if (!dimmed) {
-          const orb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+          const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
           threeCtx.contentGroup.add(orb);
-          threeCtx.pulseParticles.push({ mesh: orb, curve, t: (idx * 0.17) % 1, speed: 0.24 + (edge.estado === 'rojo' ? 0.14 : 0.04) });
+          threeCtx.pulseParticles.push({ mesh: orb, curve, t: (idx * 0.17) % 1, speed: 0.22 + (edge.estado === 'rojo' ? 0.14 : 0.04) });
         }
       });
 
@@ -1615,14 +1873,282 @@
       if (box.isEmpty()) return;
       const center = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3());
-      const maxDim = Math.max(size.x, size.z, size.y * 2);
-      const fovRad = threeCtx.camera.fov * (Math.PI / 180);
-      const dist = Math.max(18.5, (maxDim / (2 * Math.tan(fovRad / 2))) * 1.1);
+      const aspect = threeCtx.camera.aspect || 1.6;
+      const vFov = threeCtx.camera.fov * (Math.PI / 180);
+      const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+      const distW = (size.x / 2) / Math.tan(hFov / 2);
+      const distH = (size.z / 2) / Math.tan(vFov / 2);
+      const dist = Math.max(24, Math.max(distW, distH) * 1.18);
 
-      threeCtx.defaultTarget = new THREE.Vector3(center.x, 1.1, center.z);
-      threeCtx.defaultCamPos = new THREE.Vector3(center.x, dist * 0.62, center.z + dist * 0.88);
+      threeCtx.defaultTarget = new THREE.Vector3(center.x, 1.0, center.z);
+      threeCtx.defaultCamPos = new THREE.Vector3(center.x, dist * 0.66, center.z + dist * 0.86);
       threeCtx.camera.position.copy(threeCtx.defaultCamPos);
       if (threeCtx.controls) { threeCtx.controls.target.copy(threeCtx.defaultTarget); threeCtx.controls.update(); }
+    }
+
+    // =========================================================================
+    // FLUJO IoT EN TIEMPO REAL -> POST /api/v1/telemetry + ACTUALIZACIÓN 3D
+    // =========================================================================
+    const liveIoT = {
+      active: false,
+      timer: null,
+      cursor: 0,
+      sentCount: 0,
+      profiles: [
+        { sensor_id: 'Chiller 2', tablero: 'TG-TR2 (TF-AA) - HVAC', baseKw: 88, spikeKw: 158, fpRange: [0.76, 0.94] },
+        { sensor_id: 'Chiller 1', tablero: 'TG-TR2 (TF-AA) - HVAC', baseKw: 95, spikeKw: 168, fpRange: [0.74, 0.92] },
+        { sensor_id: 'Tablero TD-A2 (Alumbrado Segundo Piso)', tablero: 'Tableros TG-TR1 Iluminación', baseKw: 34, spikeKw: 52, fpRange: [0.95, 0.99] },
+        { sensor_id: 'TG-TR2 (TF-AA)', tablero: 'TG-TR2 (TF-AA) - HVAC', baseKw: 245, spikeKw: 382, fpRange: [0.81, 0.93] },
+        { sensor_id: 'Tablero TD-FE', tablero: 'Tableros TGE-TR1', baseKw: 28, spikeKw: 62, fpRange: [0.68, 0.91] },
+        { sensor_id: 'TF-UMAS 1', tablero: 'TG-TR2 (TF-AA) - HVAC', baseKw: 18, spikeKw: 36, fpRange: [0.58, 0.89] },
+        { sensor_id: 'Llave general TG-TR1', tablero: 'Tableros TG-TR1 Iluminación', baseKw: 122, spikeKw: 174, fpRange: [0.96, 0.99] },
+      ],
+    };
+
+    function applyLiveReadingTo3D(data) {
+      if (!threeCtx.initialized || !threeCtx.blockVisuals) return;
+      const sensorNorm = String(data.sensor_id || '').toLowerCase();
+      const tabNorm = String(data.tablero || '').toLowerCase();
+
+      // Buscar el bloque 3D correspondiente por sensor_telemetria, medidor_asociado o nombre_tecnico
+      let matchVis = null;
+      for (const vis of Object.values(threeCtx.blockVisuals)) {
+        const b = vis.block;
+        const candidates = [b.sensor_telemetria, b.medidor_asociado, b.nombre_tecnico, b.tablero_telemetria]
+          .filter(Boolean).map(s => String(s).toLowerCase());
+        if (candidates.some(c => c === sensorNorm || c.includes(sensorNorm) || sensorNorm.includes(c))) {
+          matchVis = vis;
+          if (b.nivel === 2 || candidates.includes(sensorNorm)) break;
+        }
+      }
+      if (!matchVis) {
+        matchVis = Object.values(threeCtx.blockVisuals).find(v =>
+          String(v.block.tablero_telemetria || '').toLowerCase() === tabNorm
+        );
+      }
+      if (!matchVis) return;
+
+      const estadoNuevo = data.estado_bloque || (data.es_anomalia ? 'rojo' : 'verde');
+      const st = STATUS_STYLES[estadoNuevo] || STATUS_STYLES.verde;
+
+      // 1) Actualizar color y brillo emisivo al instante
+      matchVis.mesh.material.color.setHex(st.hex);
+      matchVis.mesh.material.emissive.setHex(st.emissive);
+      matchVis.mesh.material.emissiveIntensity = data.es_anomalia ? 0.52 : 0.24;
+      matchVis.mesh.userData.baseEmissive = matchVis.mesh.material.emissiveIntensity;
+
+      // 2) Escalar altura 3D dinámicamente proporcional a la lectura kW recibida
+      const ratio = data.baseline_esperado_kw > 0 ? (data.kw / data.baseline_esperado_kw) : 1.0;
+      const scaleY = Math.max(0.65, Math.min(1.65, 0.8 + ratio * 0.32));
+      matchVis.mesh.scale.y = scaleY;
+      matchVis.wire.scale.y = scaleY;
+      const newH = matchVis.baseH * scaleY;
+      matchVis.mesh.position.y = 0.14 + newH / 2;
+      matchVis.wire.position.y = matchVis.mesh.position.y;
+
+      // 3) Actualizar etiqueta flotante con lectura en vivo (kW y FP)
+      if (matchVis.labelSprite) {
+        const emoji = getEquipmentEmoji(matchVis.block);
+        const liveTxt = `${fmtNum(data.kw, 1)} kW · FP ${data.fp !== null && data.fp !== undefined ? Number(data.fp).toFixed(2) : '—'}`;
+        const newSprite = createIconLabelSprite(emoji, matchVis.block.nombre_tecnico, liveTxt, estadoNuevo, matchVis.block.nivel === 2);
+        newSprite.position.set(matchVis.pos.x, 0.2 + newH + (matchVis.block.nivel === 2 ? 0.75 : 1.1), matchVis.pos.z);
+        threeCtx.contentGroup.remove(matchVis.labelSprite);
+        if (matchVis.labelSprite.material?.map) matchVis.labelSprite.material.map.dispose();
+        matchVis.labelSprite.material?.dispose();
+        threeCtx.contentGroup.add(newSprite);
+        matchVis.labelSprite = newSprite;
+      }
+
+      // 4) Actualizar estado en memoria del bloque para la tarjeta de detalle
+      matchVis.block.estado = estadoNuevo;
+      matchVis.block.pico_maximo_kw = Math.max(Number(matchVis.block.pico_maximo_kw || 0), Number(data.kw || 0));
+      if (data.fp !== null && data.fp !== undefined) matchVis.block.factor_potencia = Number(data.fp);
+    }
+
+    async function sendSimulatedLiveReading() {
+      const prof = liveIoT.profiles[liveIoT.cursor % liveIoT.profiles.length];
+      liveIoT.cursor += 1;
+
+      const triggerSpike = (liveIoT.cursor % 2 === 1);
+      const jitter = (Math.random() - 0.5) * 10;
+      const kw = Number(Math.max(5, (triggerSpike ? prof.spikeKw : prof.baseKw) + jitter).toFixed(1));
+      const fpRaw = triggerSpike
+        ? (prof.fpRange[0] + Math.random() * 0.08)
+        : (prof.fpRange[1] - Math.random() * 0.04);
+      const fp = Number(Math.max(0.45, Math.min(0.99, fpRaw)).toFixed(2));
+      const nowIso = new Date().toISOString().slice(0, 19);
+
+      try {
+        const res = await fetch('/api/v1/telemetry', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sensor_id: prof.sensor_id,
+            tablero: prof.tablero,
+            timestamp: nowIso,
+            kw,
+            fp,
+          }),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        liveIoT.sentCount += 1;
+
+        const txtEl = document.getElementById('liveTelemetryReadingText');
+        const cntEl = document.getElementById('liveTelemetryCountPill');
+        const alertEl = document.getElementById('liveTelemetryAlertPill');
+        const horaTxt = (data.timestamp || nowIso).slice(11, 19);
+
+        if (txtEl) {
+          txtEl.textContent = `${data.sensor_id} · ${fmtNum(data.kw, 1)} kW · FP ${data.fp !== null ? Number(data.fp).toFixed(2) : '—'} · ${horaTxt}`;
+        }
+        if (cntEl) {
+          cntEl.textContent = `${data.total_lecturas_vivo_bd || liveIoT.sentCount} lecturas en zeia.db`;
+        }
+        if (alertEl) {
+          if (data.es_anomalia) {
+            const tipos = (data.anomalias_detectadas || []).map(a => a.tipo_anomalia).join(', ');
+            alertEl.textContent = `⚠ Alerta: ${tipos}`;
+            alertEl.classList.remove('hidden');
+          } else {
+            alertEl.classList.add('hidden');
+          }
+        }
+
+        applyLiveReadingTo3D(data);
+
+        // Si el visor de Base de Datos está abierto, refrescarlo en vivo al instante
+        const dbModal = document.getElementById('dbStatusModal');
+        if (dbModal && !dbModal.classList.contains('hidden')) {
+          refreshDbStatusModal(true);
+        }
+      } catch (_) {}
+    }
+
+    function toggleLiveTelemetrySim() {
+      liveIoT.active = !liveIoT.active;
+      const btn = document.getElementById('btnLiveTelemetryToggle');
+      const dot = document.getElementById('liveToggleDot');
+      const lblDesk = document.getElementById('liveToggleLabelDesktop');
+      const lblMob = document.getElementById('liveToggleLabelMobile');
+      const banner = document.getElementById('liveTelemetryBanner');
+
+      if (liveIoT.active) {
+        if (btn) btn.className = 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-700 text-xs font-bold shadow-sm transition-all whitespace-nowrap';
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-200 animate-pulse shrink-0';
+        if (lblDesk) lblDesk.textContent = '● En vivo';
+        if (lblMob) lblMob.textContent = '● En vivo';
+        if (banner) banner.classList.remove('hidden');
+        sendSimulatedLiveReading();
+        liveIoT.timer = setInterval(sendSimulatedLiveReading, 3000);
+      } else {
+        if (liveIoT.timer) { clearInterval(liveIoT.timer); liveIoT.timer = null; }
+        if (btn) btn.className = 'inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-300 text-xs font-bold shadow-xs transition-all whitespace-nowrap';
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-slate-400 shrink-0';
+        if (lblDesk) lblDesk.textContent = '📡 Simular Sensores en Vivo';
+        if (lblMob) lblMob.textContent = '📡 Vivo';
+        if (banner) banner.classList.add('hidden');
+      }
+    }
+
+    async function openDbStatusModal() {
+      const m = document.getElementById('dbStatusModal');
+      if (!m) return;
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+      await refreshDbStatusModal();
+    }
+
+    function closeDbStatusModal() {
+      const m = document.getElementById('dbStatusModal');
+      if (!m) return;
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    async function refreshDbStatusModal(silent = false) {
+      const btn = document.getElementById('btnRefreshDbModal');
+      const tbody = document.getElementById('dbModalTablesBody');
+      const liveBody = document.getElementById('dbModalLiveBody');
+      if (btn && !silent) {
+        btn.disabled = true;
+        btn.innerHTML = '<span>⏳</span><span>Cargando...</span>';
+      }
+      try {
+        const res = await fetch('/api/v1/db-status', { cache: 'no-store' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+
+        const eng = document.getElementById('dbModalEngineBadge');
+        const sub = document.getElementById('dbModalSubtitle');
+        const stFile = document.getElementById('dbStatFile');
+        const stSize = document.getElementById('dbStatSize');
+        const stTbls = document.getElementById('dbStatTables');
+        const stRows = document.getElementById('dbStatRows');
+        const upd = document.getElementById('dbModalUpdatedAt');
+
+        if (eng) eng.textContent = data.motor || 'SQLite';
+        if (sub) sub.textContent = `Conexión activa a ${data.archivo_bd || 'data/zeia.db'} · Consulta en vivo vía GET /api/v1/db-status`;
+        if (stFile) stFile.textContent = data.archivo_bd || 'data/zeia.db';
+        if (stSize) stSize.textContent = data.tamano_mb != null ? `${data.tamano_mb} MB` : 'Remoto';
+        if (stTbls) stTbls.textContent = `${data.total_tablas || 0} tablas`;
+        if (stRows) stRows.textContent = Number(data.total_filas || 0).toLocaleString('es-PE');
+        if (upd) upd.textContent = `Actualizado: ${new Date().toLocaleTimeString('es-PE', { hour12: false })}`;
+
+        if (tbody) {
+          const rows = Array.isArray(data.tablas) ? data.tablas : [];
+          tbody.innerHTML = rows.map((t) => {
+            const isLive = t.tabla === 'telemetria_vivo';
+            const badgeCls = isLive
+              ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+              : (t.filas > 0 ? 'bg-slate-100 text-slate-800' : 'bg-amber-50 text-amber-700');
+            return `<tr class="hover:bg-slate-50/80">
+              <td class="px-3.5 py-2 font-mono font-bold text-slate-900 whitespace-nowrap">${escapeHtml(t.tabla)}</td>
+              <td class="px-3.5 py-2 text-slate-600">${escapeHtml(t.descripcion || '')}</td>
+              <td class="px-3.5 py-2 text-right whitespace-nowrap">
+                <span class="inline-block px-2 py-0.5 rounded-full font-mono font-bold text-[11px] ${badgeCls}">${Number(t.filas || 0).toLocaleString('es-PE')}</span>
+              </td>
+            </tr>`;
+          }).join('');
+        }
+
+        if (liveBody) {
+          const lecturas = Array.isArray(data.ultimas_telemetria_vivo) ? data.ultimas_telemetria_vivo : [];
+          if (!lecturas.length) {
+            liveBody.innerHTML = `<tr><td colspan="5" class="px-4 py-6 text-center text-slate-500">
+              Aún no hay lecturas en <span class="font-mono font-semibold">telemetria_vivo</span>. Haz clic en <strong>📡 Simular Sensores en Vivo</strong> para ingestar datos cada 3 s.
+            </td></tr>`;
+          } else {
+            liveBody.innerHTML = lecturas.map((r) => {
+              const hora = String(r.timestamp || '').replace('T', ' ').slice(11, 19) || '—';
+              const badge = r.es_anomalia
+                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">⚠️ Anomalía</span>`
+                : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">✅ Normal</span>`;
+              const fpTxt = r.fp != null ? Number(r.fp).toFixed(2) : '—';
+              const fpCls = (r.fp != null && Number(r.fp) < 0.90) ? 'text-rose-700 font-extrabold' : 'text-slate-700 font-mono';
+              return `<tr class="hover:bg-slate-50">
+                <td class="px-3 py-2 font-mono text-slate-500 whitespace-nowrap">${escapeHtml(hora)}</td>
+                <td class="px-3 py-2">
+                  <div class="font-bold text-slate-900">${escapeHtml(r.sensor_id || '—')}</div>
+                  <div class="text-[10px] text-slate-500">${escapeHtml(r.tablero || '')}</div>
+                </td>
+                <td class="px-3 py-2 text-right font-mono font-bold text-slate-900 whitespace-nowrap">${Number(r.kw || 0).toFixed(1)} kW</td>
+                <td class="px-3 py-2 text-right whitespace-nowrap ${fpCls}">${fpTxt}</td>
+                <td class="px-3 py-2 text-center whitespace-nowrap">${badge}</td>
+              </tr>`;
+            }).join('');
+          }
+        }
+      } catch (err) {
+        if (tbody) {
+          tbody.innerHTML = `<tr><td colspan="3" class="px-4 py-5 text-center text-rose-600 font-semibold">Error consultando la BD: ${escapeHtml(err.message)}</td></tr>`;
+        }
+      } finally {
+        if (btn && !silent) {
+          btn.disabled = false;
+          btn.innerHTML = '<span>🔄</span><span>Actualizar</span>';
+        }
+      }
     }
 
     function resetCamera3D(preset = 'iso') {
@@ -2126,7 +2652,7 @@
         <span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700">${fmtNum(totalAnom, 0)} Anomalías</span>
       `;
 
-      render2DUnifilarSchematic();
+      render2DUnifilarSchematic(true);
 
       if (!state.selectedTechTarget) {
         const firstArea = state.diagnostico?.area_mayor_gasto?.ranking_todas_las_areas?.[0];
@@ -2139,114 +2665,348 @@
       }
     }
 
-    function render2DUnifilarSchematic() {
+    // =========================================================================
+    // 2D UNIFILAR ZOOM & PAN ENGINE (PARA PLANOS DXF LARGOS SIN CORTES)
+    // =========================================================================
+    const schView = {
+      scale: 1,
+      tx: 0,
+      ty: 0,
+      minScale: 0.2,
+      maxScale: 2.5,
+      dragging: false,
+      didDrag: false,
+      startX: 0,
+      startY: 0,
+      originTx: 0,
+      originTy: 0,
+      bound: false,
+      filterMode: 'all', // 'all' (Todo el plano DXF) | 'sensor' (Solo con sensor)
+    };
+
+    function setSchematic2DFilter(mode) {
+      schView.filterMode = mode === 'sensor' ? 'sensor' : 'all';
+      const btnS = document.getElementById('btnSchFilterSensor');
+      const btnA = document.getElementById('btnSchFilterAll');
+      if (btnS && btnA) {
+        if (schView.filterMode === 'sensor') {
+          btnS.className = 'px-2.5 py-1 rounded-md bg-blue-600 text-white shadow-xs transition whitespace-nowrap';
+          btnA.className = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition whitespace-nowrap';
+        } else {
+          btnA.className = 'px-2.5 py-1 rounded-md bg-blue-600 text-white shadow-xs transition whitespace-nowrap';
+          btnS.className = 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition whitespace-nowrap';
+        }
+      }
+      render2DUnifilarSchematic(true);
+    }
+
+    function applySchematic2DTransform() {
+      const layer = document.getElementById('schematic2dTransform');
+      const lbl = document.getElementById('schematicZoomLabel');
+      if (layer) {
+        layer.style.transform = `translate(${schView.tx}px, ${schView.ty}px) scale(${schView.scale})`;
+      }
+      if (lbl) {
+        lbl.textContent = `${Math.round(schView.scale * 100)}%`;
+      }
+    }
+
+    function zoomSchematic2D(delta, focalClientX = null, focalClientY = null) {
+      const viewport = document.getElementById('schematic2dViewport');
+      if (!viewport) return;
+      const rect = viewport.getBoundingClientRect();
+      const fx = focalClientX !== null ? (focalClientX - rect.left) : rect.width / 2;
+      const fy = focalClientY !== null ? (focalClientY - rect.top) : rect.height / 2;
+
+      const oldScale = schView.scale;
+      const newScale = Math.min(schView.maxScale, Math.max(schView.minScale, Number((oldScale + delta).toFixed(3))));
+      if (newScale === oldScale) return;
+
+      const ratio = newScale / oldScale;
+      schView.tx = fx - (fx - schView.tx) * ratio;
+      schView.ty = fy - (fy - schView.ty) * ratio;
+      schView.scale = newScale;
+      applySchematic2DTransform();
+    }
+
+    function fitSchematic2DToScreen() {
+      const viewport = document.getElementById('schematic2dViewport');
+      const canvas = document.getElementById('schematic2dCanvas');
+      if (!viewport || !canvas) return;
+      const vw = viewport.clientWidth;
+      const vh = viewport.clientHeight;
+      const cw = canvas.scrollWidth || canvas.offsetWidth || 760;
+      const ch = canvas.scrollHeight || canvas.offsetHeight || 420;
+      if (vw <= 0 || vh <= 0 || cw <= 0 || ch <= 0) return;
+
+      const pad = 24;
+      const fitScale = Math.min((vw - pad) / cw, (vh - pad) / ch, 1.05);
+      schView.scale = Math.max(schView.minScale, Math.min(schView.maxScale, Number(fitScale.toFixed(3))));
+      schView.tx = Math.round((vw - cw * schView.scale) / 2);
+      schView.ty = Math.max(12, Math.round((vh - ch * schView.scale) / 2));
+      applySchematic2DTransform();
+    }
+
+    function initSchematic2DPanZoom() {
+      if (schView.bound) return;
+      const viewport = document.getElementById('schematic2dViewport');
+      if (!viewport) return;
+      schView.bound = true;
+
+      viewport.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const step = e.deltaY < 0 ? 0.12 : -0.12;
+        zoomSchematic2D(step, e.clientX, e.clientY);
+      }, { passive: false });
+
+      viewport.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        schView.dragging = true;
+        schView.didDrag = false;
+        schView.startX = e.clientX;
+        schView.startY = e.clientY;
+        schView.originTx = schView.tx;
+        schView.originTy = schView.ty;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!schView.dragging) return;
+        const dx = e.clientX - schView.startX;
+        const dy = e.clientY - schView.startY;
+        if (Math.hypot(dx, dy) > 5) schView.didDrag = true;
+        schView.tx = schView.originTx + dx;
+        schView.ty = schView.originTy + dy;
+        applySchematic2DTransform();
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (!schView.dragging) return;
+        schView.dragging = false;
+        if (schView.didDrag) {
+          setTimeout(() => { schView.didDrag = false; }, 60);
+        }
+      });
+
+      // Touch drag support
+      viewport.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        const t = e.touches[0];
+        schView.dragging = true;
+        schView.didDrag = false;
+        schView.startX = t.clientX;
+        schView.startY = t.clientY;
+        schView.originTx = schView.tx;
+        schView.originTy = schView.ty;
+      }, { passive: true });
+
+      viewport.addEventListener('touchmove', (e) => {
+        if (!schView.dragging || e.touches.length !== 1) return;
+        const t = e.touches[0];
+        const dx = t.clientX - schView.startX;
+        const dy = t.clientY - schView.startY;
+        if (Math.hypot(dx, dy) > 5) schView.didDrag = true;
+        schView.tx = schView.originTx + dx;
+        schView.ty = schView.originTy + dy;
+        applySchematic2DTransform();
+      }, { passive: true });
+
+      viewport.addEventListener('touchend', () => {
+        schView.dragging = false;
+      });
+    }
+
+    function render2DUnifilarSchematic(autoFit = false) {
       const mapa = state.mapaCalor;
       const diag = state.diagnostico;
       if (!mapa || !diag) return;
 
-      const bloques = mapa.bloques || [];
-      const root = bloques.find(b => b.nivel === 0);
-      const areas = diag.area_mayor_gasto?.ranking_todas_las_areas || [];
-      const l1ByTech = Object.fromEntries(bloques.filter(b => b.nivel === 1).map(b => [b.nombre_tecnico, b]));
-      const l2ByTech = Object.fromEntries(bloques.filter(b => b.nivel === 2).map(b => [b.nombre_tecnico, b]));
-      const topFeeders = new Set((diag.metadata?.alimentadores_top_level_inferidos || []).map(f => `${f.tablero}|||${f.sensor}`));
+      initSchematic2DPanZoom();
 
-      // Group all sensors from Parquet snapshot under their tablero
+      const allBloques = mapa.bloques || [];
+      const onlySensor = schView.filterMode === 'sensor';
+      const bloques = onlySensor
+        ? allBloques.filter(b => b.nivel === 0 || (b.tiene_telemetria !== false && b.estado !== 'sin_telemetria'))
+        : allBloques;
+      const root = bloques.find(b => b.nivel === 0);
+      const l1Bloques = bloques.filter(b => b.nivel === 1);
+      const l2Bloques = bloques.filter(b => b.nivel >= 2);
+      const principalesCount = bloques.filter(b => b.es_punto_medicion_principal).length;
+      const badgeEl = document.getElementById('techTopologyCountBadge');
+      if (badgeEl) {
+        badgeEl.textContent = onlySensor
+          ? `${bloques.length} nodos con sensor · ${principalesCount} Medidores Principales`
+          : `${bloques.length} nodos DXF · ${principalesCount} Medidores Principales`;
+      }
+
+      const l2ByParent = {};
+      l2Bloques.forEach(b => {
+        const pid = b.nodo_padre || root?.id || 'suministro_principal';
+        if (!l2ByParent[pid]) l2ByParent[pid] = [];
+        l2ByParent[pid].push(b);
+      });
+
       const sensorsByTablero = {};
       (state.allSensorsSnapshot || []).forEach(s => {
         if (!sensorsByTablero[s.tablero]) sensorsByTablero[s.tablero] = [];
         sensorsByTablero[s.tablero].push(s);
       });
 
-      const diasPeriodo = Number(diag.metadata?.periodo_telemetria?.dias_analizados || 30);
-      const meses = Math.max(1 / 30, diasPeriodo / 30);
-
-      // Level 0: Suministro Principal
       const rootFp = root?.factor_potencia !== null && root?.factor_potencia !== undefined ? root.factor_potencia.toFixed(2) : '—';
+      const rootCap = root?.capacidad_plano ? `<span class="px-2 py-0.5 rounded bg-slate-800 text-cyan-300 text-[10px] font-mono">${escapeHtml(root.capacidad_plano)}</span>` : '';
+      const rootCiMd = (root?.carga_instalada_kw !== null && root?.carga_instalada_kw !== undefined)
+        ? `<span>C.I. <b class="text-cyan-300">${fmtNum(root.carga_instalada_kw, 1)} kW</b></span><span>M.D. <b class="text-amber-300">${fmtNum(root.maxima_demanda_kw, 1)} kW</b></span>`
+        : '';
       document.getElementById('schLevel0').innerHTML = `
-        <div data-sch-id="root_suministro"
-          class="px-5 py-3 rounded-xl bg-slate-900 text-white border-2 border-slate-700 shadow-md min-w-[280px] text-center">
-          <div class="flex items-center justify-center gap-2">
-            <span class="text-sm">⚡</span>
-            <span class="text-xs font-extrabold uppercase tracking-wider">Suministro Principal · ${escapeHtml(diag.metadata?.punto_suministro || 'Acometida')}</span>
+        <div data-sch-id="${escapeHtml(root?.id || 'suministro_principal')}"
+          class="px-6 py-3.5 rounded-2xl bg-slate-900 text-white border-2 border-blue-500 ring-4 ring-blue-500/20 shadow-lg min-w-[360px] text-center">
+          <div class="flex items-center justify-center gap-2 flex-wrap">
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-extrabold uppercase tracking-wide">⚡ Medidor Principal</span>
+            <span class="text-xs font-extrabold uppercase tracking-wider">${escapeHtml(root?.nombre_tecnico || 'Media Tensión 22.9 kV')}</span>
+            ${rootCap}
           </div>
-          <div class="mt-1.5 flex items-center justify-center gap-4 text-[11px] font-mono text-slate-300">
+          <div class="mt-2 flex items-center justify-center flex-wrap gap-3 text-[11px] font-mono text-slate-300">
             <span><b class="text-white">${fmtNum(root?.consumo_mensual_kwh, 0)}</b> kWh/mes</span>
             <span>Pico <b class="text-emerald-300">${fmtNum(root?.pico_maximo_kw, 1)} kW</b></span>
             <span>FP <b class="text-blue-300">${rootFp}</b></span>
+            ${rootCiMd}
           </div>
         </div>
       `;
 
-      // Level 1 (Tableros) + Level 2 (Cargas/Sensores)
+      // Level 1 (ALL Primary Panels — TR-1, TR-2, TG-TR1, TG-TR2, TTA-TI, TGE-TR1, TG-E) + Level 2 (ALL Subpanels)
       const branchesEl = document.getElementById('schBranches');
-      const cols = Math.min(Math.max(areas.length, 1), 4);
-      branchesEl.style.gridTemplateColumns = `repeat(${cols}, minmax(165px, 1fr))`;
+      const rootDomId = root?.id || 'suministro_principal';
 
-      branchesEl.innerHTML = areas.map((area, idx) => {
-        const tabKey = `tab_${idx}`;
-        const l1Block = l1ByTech[area.area_tablero];
-        const st = STATUS_STYLES[l1Block?.estado || 'verde'];
-        const emoji = getEquipmentEmoji(l1Block || area.area_tablero);
-        const fp = area.factor_potencia_mediano !== null && area.factor_potencia_mediano !== undefined ? area.factor_potencia_mediano.toFixed(2) : 'N/A';
-        const lowFp = area.factor_potencia_mediano !== null && area.factor_potencia_mediano < 0.90;
-        const isSelTab = state.selectedTechTarget?.tablero === area.area_tablero && !state.selectedTechTarget?.sensor;
+      branchesEl.innerHTML = l1Bloques.map((l1Block) => {
+        const hasTel = l1Block.tiene_telemetria !== false && l1Block.estado !== 'sin_telemetria';
+        const isMain = Boolean(l1Block.es_punto_medicion_principal);
+        const st = STATUS_STYLES[l1Block.estado] || STATUS_STYLES.verde;
+        const emoji = getEquipmentEmoji(l1Block);
+        const fp = l1Block.factor_potencia !== null && l1Block.factor_potencia !== undefined ? l1Block.factor_potencia.toFixed(2) : 'N/A';
+        const lowFp = hasTel && l1Block.factor_potencia !== null && l1Block.factor_potencia < 0.90;
+        const isSelTab = state.selectedTechTarget?.blockId === l1Block.id || (state.selectedTechTarget?.tablero === (l1Block.tablero_telemetria || l1Block.nombre_tecnico) && !state.selectedTechTarget?.sensor);
 
-        // Sub-sensors (non-feeder or inactive sensors inside this tablero)
-        const subSensors = (sensorsByTablero[area.area_tablero] || [])
-          .filter(s => !topFeeders.has(`${s.tablero}|||${s.sensor}`))
-          .sort((a, b) => (b.resumen_unifilar?.consumo_total_kwh || 0) - (a.resumen_unifilar?.consumo_total_kwh || 0));
+        const kids = (l2ByParent[l1Block.id] || []).slice().sort((a, b) => {
+          const aTel = a.tiene_telemetria !== false ? 1 : 0;
+          const bTel = b.tiene_telemetria !== false ? 1 : 0;
+          if (bTel !== aTel) return bTel - aTel;
+          const aMd = Number(a.maxima_demanda_kw || a.carga_instalada_kw || 0);
+          const bMd = Number(b.maxima_demanda_kw || b.carga_instalada_kw || 0);
+          if (bMd !== aMd) return bMd - aMd;
+          return (Number(b.consumo_mensual_kwh || 0)) - (Number(a.consumo_mensual_kwh || 0));
+        });
+
+        const borderCls = isSelTab
+          ? 'sch-selected border-blue-600 ring-2 ring-blue-500/50'
+          : (isMain
+            ? (hasTel ? 'border-blue-600 ring-2 ring-blue-500/25 shadow-md' : 'border-blue-400 border-dashed ring-2 ring-blue-400/20')
+            : 'border-slate-300');
+
+        const telTabName = l1Block.tablero_telemetria || l1Block.nombre_tecnico;
+        const safeTab = escapeHtml(telTabName).replace(/'/g, '&#39;');
+        const safeId = escapeHtml(l1Block.id).replace(/'/g, '&#39;');
+        const safeFriendly = escapeHtml(l1Block.nombre_amigable || l1Block.nombre_tecnico).replace(/'/g, '&#39;');
+        const hasCiMd = l1Block.carga_instalada_kw !== null && l1Block.carga_instalada_kw !== undefined;
+        const l1CircCount = (l1Block.circuitos || []).length;
 
         return `
-          <div class="flex flex-col gap-3">
+          <div class="flex flex-col gap-3 w-[245px] shrink-0">
             <!-- Level 1 Tablero Box -->
-            <button type="button" data-sch-id="${tabKey}" data-sch-parent="root_suministro"
-              onclick="selectTechSchematicNode('${escapeHtml(area.area_tablero).replace(/'/g, '&#39;')}', null, '${escapeHtml(area.area_tablero).replace(/'/g, '&#39;')}')"
-              class="sch-box text-left w-full p-3 rounded-xl bg-white border-2 ${isSelTab ? 'sch-selected' : 'border-slate-300'} relative cursor-pointer">
-              <div class="flex items-center justify-between gap-1.5">
-                <span class="text-xs font-extrabold text-slate-900 truncate" title="${escapeHtml(area.area_tablero)}">${emoji} ${escapeHtml(area.area_tablero)}</span>
-                <span class="w-2.5 h-2.5 rounded-full shrink-0 ${st.dot}"></span>
+            <button type="button" data-sch-id="${escapeHtml(l1Block.id)}" data-sch-parent="${escapeHtml(rootDomId)}"
+              onclick="if (!schView.didDrag) selectTechSchematicNode('${safeTab}', null, '${safeFriendly}', '${safeId}', ${hasTel})"
+              class="sch-box text-left w-full p-3 rounded-xl ${hasTel ? 'bg-white' : 'bg-slate-50/95'} border-2 ${borderCls} relative cursor-pointer">
+              <div class="flex items-center justify-between gap-1 mb-1">
+                ${isMain
+                  ? '<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[9px] font-extrabold uppercase tracking-wide">⚡ Medidor Principal</span>'
+                  : '<span class="text-[9px] font-bold uppercase text-slate-400">Tablero Nivel 1</span>'}
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 ${st.dot}" title="${escapeHtml(st.label)}"></span>
               </div>
-              <div class="mt-2 grid grid-cols-2 gap-1 text-[10px] font-mono bg-slate-50 rounded-lg p-1.5 border border-slate-100">
-                <div><span class="text-slate-400">kWh/m:</span> <b class="text-slate-800">${fmtNum(area.consumo_mensual_promedio_kwh, 0)}</b></div>
-                <div><span class="text-slate-400">Pico:</span> <b class="text-slate-800">${fmtNum(area.pico_maximo_kw, 0)} kW</b></div>
-                <div><span class="text-slate-400">FP:</span> <b class="${lowFp ? 'text-rose-600' : 'text-emerald-700'}">${fp}</b></div>
-                <div><span class="text-emerald-700 font-sans font-bold">● Activo</span></div>
+              <div class="text-xs font-extrabold text-slate-900 truncate" title="${escapeHtml(l1Block.nombre_amigable)}">
+                ${emoji} ${escapeHtml(l1Block.nombre_tecnico)}
               </div>
+              <div class="text-[10px] text-slate-500 truncate">${escapeHtml(l1Block.nombre_amigable)}</div>
+              ${hasCiMd ? `
+                <div class="mt-1.5 flex items-center justify-between text-[10px] font-mono bg-blue-50/70 text-blue-900 rounded px-1.5 py-0.5 border border-blue-100">
+                  <span>C.I.: <b>${fmtNum(l1Block.carga_instalada_kw, 1)} kW</b></span>
+                  <span>M.D.: <b>${l1Block.maxima_demanda_kw !== null && l1Block.maxima_demanda_kw !== undefined ? fmtNum(l1Block.maxima_demanda_kw, 1) + ' kW' : '—'}</b></span>
+                </div>
+              ` : (l1Block.capacidad_plano ? `<div class="mt-1.5 text-[10px] font-mono text-blue-800 bg-blue-50/70 rounded px-1.5 py-0.5 border border-blue-100 truncate">${escapeHtml(l1Block.capacidad_plano)}</div>` : '')}
+              ${hasTel ? `
+                <div class="mt-1.5 grid grid-cols-2 gap-1 text-[10px] font-mono bg-slate-50 rounded-lg p-1.5 border border-slate-100">
+                  <div><span class="text-slate-400">kWh/m:</span> <b class="text-slate-800">${fmtNum(l1Block.consumo_mensual_kwh, 0)}</b></div>
+                  <div><span class="text-slate-400">Pico:</span> <b class="text-slate-800">${fmtNum(l1Block.pico_maximo_kw, 0)} kW</b></div>
+                  <div><span class="text-slate-400">FP:</span> <b class="${lowFp ? 'text-rose-600' : 'text-emerald-700'}">${fp}</b></div>
+                  <div><span class="text-emerald-700 font-sans font-bold">● Sensor activo</span></div>
+                </div>
+              ` : `
+                <div class="mt-1.5 text-[10px] bg-slate-100/90 rounded-lg p-1.5 border border-dashed border-slate-300 text-slate-600">
+                  <div class="font-bold text-slate-700">📐 Sin sensor directo (dato de plano)</div>
+                  ${l1CircCount > 0 ? `<div class="text-[9px] text-indigo-700 font-semibold mt-0.5">${l1CircCount} circuitos derivados</div>` : ''}
+                </div>
+              `}
             </button>
 
-            <!-- Level 2 Cargas / Sensores -->
+            <!-- Level 2 Subtableros / Circuitos -->
             <div class="pl-4 space-y-2">
-              ${subSensors.length > 0 ? subSensors.map((s, sIdx) => {
-                const r = s.resumen_unifilar || {};
-                const kwhTotal = Number(r.consumo_total_kwh || 0);
-                const kwhMes = kwhTotal / meses;
-                const isActive = kwhTotal > 1.0;
-                const sFp = r.factor_potencia_mediano !== null && r.factor_potencia_mediano !== undefined ? r.factor_potencia_mediano.toFixed(2) : '—';
-                const sLowFp = isActive && r.factor_potencia_mediano !== null && r.factor_potencia_mediano < 0.90;
-                const sEmoji = getEquipmentEmoji(s.sensor, l2ByTech[s.sensor]?.categoria || l1Block?.categoria);
-                const isSelSen = state.selectedTechTarget?.tablero === s.tablero && state.selectedTechTarget?.sensor === s.sensor;
-                const stBadge = !isActive
-                  ? '<span class="text-slate-500 font-bold">○ Inactivo</span>'
-                  : (sLowFp ? '<span class="text-rose-600 font-bold">● Alerta FP</span>' : '<span class="text-emerald-700 font-bold">● Activo</span>');
+              ${kids.length > 0 ? kids.map((kid) => {
+                const kHasTel = kid.tiene_telemetria !== false && kid.estado !== 'sin_telemetria';
+                const kSt = STATUS_STYLES[kid.estado] || STATUS_STYLES.verde;
+                const kEmoji = getEquipmentEmoji(kid, kid.categoria || l1Block.categoria);
+                const kFp = kid.factor_potencia !== null && kid.factor_potencia !== undefined ? kid.factor_potencia.toFixed(2) : '—';
+                const kLowFp = kHasTel && kid.factor_potencia !== null && kid.factor_potencia < 0.90;
+                const isInactive = kHasTel && Number(kid.consumo_total_kwh || 0) <= 1.0;
+                const isSelKid = state.selectedTechTarget?.blockId === kid.id;
+                const kHasCi = kid.carga_instalada_kw !== null && kid.carga_instalada_kw !== undefined;
+                const kCircCount = (kid.circuitos || []).length;
+
+                const kidTelTab = kid.tablero_telemetria || telTabName;
+                const kidTelSen = kid.sensor_telemetria || kid.medidor_asociado || kid.nombre_tecnico;
+                const safeKidTab = escapeHtml(kidTelTab).replace(/'/g, '&#39;');
+                const safeKidSensor = escapeHtml(kidTelSen).replace(/'/g, '&#39;');
+                const safeKidId = escapeHtml(kid.id).replace(/'/g, '&#39;');
+                const safeKidTitle = escapeHtml(kid.nombre_amigable || kid.nombre_tecnico).replace(/'/g, '&#39;');
+
+                const stBadge = !kHasTel
+                  ? '<span class="text-slate-500 font-bold">📐 Sin sensor directo (dato de plano)</span>'
+                  : (isInactive
+                    ? '<span class="text-slate-500 font-bold">○ Inactivo</span>'
+                    : (kLowFp ? '<span class="text-rose-600 font-bold">● Alerta FP</span>' : '<span class="text-emerald-700 font-bold">● Sensor activo</span>'));
 
                 return `
-                  <button type="button" data-sch-id="${tabKey}_s_${sIdx}" data-sch-parent="${tabKey}"
-                    onclick="selectTechSchematicNode('${escapeHtml(s.tablero).replace(/'/g, '&#39;')}', '${escapeHtml(s.sensor).replace(/'/g, '&#39;')}', '${escapeHtml(s.sensor).replace(/'/g, '&#39;')}')"
-                    class="sch-box text-left w-full p-2.5 rounded-lg border ${isSelSen ? 'sch-selected bg-blue-50/40' : (isActive ? 'bg-white border-slate-200' : 'bg-slate-100/80 border-dashed border-slate-300 opacity-85')} cursor-pointer">
+                  <button type="button" data-sch-id="${escapeHtml(kid.id)}" data-sch-parent="${escapeHtml(l1Block.id)}"
+                    onclick="if (!schView.didDrag) selectTechSchematicNode('${safeKidTab}', ${kHasTel ? `'${safeKidSensor}'` : 'null'}, '${safeKidTitle}', '${safeKidId}', ${kHasTel})"
+                    class="sch-box text-left w-full p-2.5 rounded-lg border ${
+                      isSelKid
+                        ? 'sch-selected bg-blue-50/50 border-blue-500'
+                        : (kHasTel && !isInactive
+                          ? 'bg-white border-slate-200'
+                          : 'bg-slate-100/80 border-dashed border-slate-300 opacity-95')
+                    } cursor-pointer">
                     <div class="flex items-center justify-between gap-1">
-                      <span class="text-[11px] font-bold text-slate-800 truncate" title="${escapeHtml(s.sensor)}">${sEmoji} ${escapeHtml(s.sensor)}</span>
+                      <span class="text-[11px] font-extrabold text-slate-800 truncate" title="${escapeHtml(kid.nombre_amigable)}">${kEmoji} ${escapeHtml(kid.nombre_tecnico)}</span>
+                      <div class="flex items-center gap-1 shrink-0">
+                        ${kCircCount > 0 ? `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[9px] font-bold border border-indigo-100">${kCircCount} ctos</span>` : ''}
+                        <span class="w-2 h-2 rounded-full ${kSt.dot}"></span>
+                      </div>
                     </div>
-                    <div class="mt-1 flex items-center justify-between text-[10px] font-mono text-slate-600">
-                      <span>${fmtNum(r.potencia_pico_max_kw, 1)} kW · ${fmtNum(kwhMes, 0)} kWh/m</span>
-                      <span class="${sLowFp ? 'text-rose-600 font-bold' : ''}">FP ${sFp}</span>
-                    </div>
-                    <div class="mt-0.5 text-[10px] font-sans">${stBadge}</div>
+                    ${kHasCi ? `
+                      <div class="mt-1 flex items-center justify-between text-[10px] font-mono text-blue-900 bg-blue-50/60 rounded px-1.5 py-0.5">
+                        <span>C.I. <b>${fmtNum(kid.carga_instalada_kw, 1)}</b> kW</span>
+                        <span>M.D. <b>${kid.maxima_demanda_kw !== null && kid.maxima_demanda_kw !== undefined ? fmtNum(kid.maxima_demanda_kw, 1) : '—'}</b> kW</span>
+                      </div>
+                    ` : ''}
+                    ${kHasTel ? `
+                      <div class="mt-1 flex items-center justify-between text-[10px] font-mono text-slate-600">
+                        <span>${fmtNum(kid.pico_maximo_kw, 1)} kW · ${fmtNum(kid.consumo_mensual_kwh, 0)} kWh/m</span>
+                        <span class="${kLowFp ? 'text-rose-600 font-bold' : ''}">FP ${kFp}</span>
+                      </div>
+                    ` : ''}
+                    <div class="mt-1 text-[9.5px] font-sans">${stBadge}</div>
                   </button>
                 `;
               }).join('') : `
                 <div class="p-2 rounded-lg border border-dashed border-slate-200 text-[10px] text-slate-400 text-center bg-white/60">
-                  Alimentador directo sin submedidores
+                  Alimentador / Transformador principal
                 </div>
               `}
             </div>
@@ -2254,7 +3014,10 @@
         `;
       }).join('');
 
-      requestAnimationFrame(draw2DOrthogonalConnectors);
+      requestAnimationFrame(() => {
+        draw2DOrthogonalConnectors();
+        if (autoFit) fitSchematic2DToScreen();
+      });
     }
 
     function draw2DOrthogonalConnectors() {
@@ -2262,15 +3025,18 @@
       const svg = document.getElementById('schematic2dSvg');
       if (!canvas || !svg) return;
 
+      const scale = schView.scale || 1;
       const cRect = canvas.getBoundingClientRect();
       if (cRect.width === 0) return;
-      svg.setAttribute('viewBox', `0 0 ${cRect.width} ${cRect.height}`);
-
-      const rootEl = canvas.querySelector('[data-sch-id="root_suministro"]');
-      if (!rootEl) return;
+      const unscaledW = cRect.width / scale;
+      const unscaledH = cRect.height / scale;
+      svg.setAttribute('viewBox', `0 0 ${unscaledW} ${unscaledH}`);
 
       const paths = [];
       const children = canvas.querySelectorAll('[data-sch-parent]');
+      const rootNode = document.querySelector('#schLevel0 [data-sch-id]');
+      const rootId = rootNode?.getAttribute('data-sch-id') || 'suministro_principal';
+
       children.forEach(dstEl => {
         const parentId = dstEl.getAttribute('data-sch-parent');
         const srcEl = canvas.querySelector(`[data-sch-id="${CSS.escape(parentId)}"]`);
@@ -2279,21 +3045,19 @@
         const s = srcEl.getBoundingClientRect();
         const d = dstEl.getBoundingClientRect();
 
-        if (parentId === 'root_suministro') {
-          // Orthogonal electrical busbar: vertical down -> horizontal bus -> vertical drop to tablero
-          const x1 = s.left + s.width / 2 - cRect.left;
-          const y1 = s.bottom - cRect.top;
-          const x2 = d.left + d.width / 2 - cRect.left;
-          const y2 = d.top - cRect.top;
+        if (parentId === rootId) {
+          const x1 = (s.left + s.width / 2 - cRect.left) / scale;
+          const y1 = (s.bottom - cRect.top) / scale;
+          const x2 = (d.left + d.width / 2 - cRect.left) / scale;
+          const y2 = (d.top - cRect.top) / scale;
           const busY = y1 + (y2 - y1) * 0.52;
-          paths.push(`<path d="M ${x1} ${y1} L ${x1} ${busY} L ${x2} ${busY} L ${x2} ${y2}" fill="none" stroke="#334155" stroke-width="2" />`);
-          paths.push(`<circle cx="${x2}" cy="${y2}" r="3.5" fill="#2563eb" />`);
+          paths.push(`<path d="M ${x1} ${y1} L ${x1} ${busY} L ${x2} ${busY} L ${x2} ${y2}" fill="none" stroke="#1e40af" stroke-width="2.2" />`);
+          paths.push(`<circle cx="${x2}" cy="${y2}" r="3.8" fill="#2563eb" />`);
         } else {
-          // Orthogonal vertical feeder trunk on left side -> horizontal tap into each load
-          const x1 = s.left + 8 - cRect.left;
-          const y1 = s.bottom - cRect.top;
-          const x2 = d.left - cRect.left;
-          const y2 = d.top + d.height / 2 - cRect.top;
+          const x1 = (s.left + 8 - cRect.left) / scale;
+          const y1 = (s.bottom - cRect.top) / scale;
+          const x2 = (d.left - cRect.left) / scale;
+          const y2 = (d.top + d.height / 2 - cRect.top) / scale;
           paths.push(`<path d="M ${x1} ${y1} L ${x1} ${y2} L ${x2} ${y2}" fill="none" stroke="#94a3b8" stroke-width="1.6" />`);
           paths.push(`<circle cx="${x2}" cy="${y2}" r="2.8" fill="#64748b" />`);
         }
@@ -2306,18 +3070,72 @@
       if (state.mode === 'ingeniero') requestAnimationFrame(draw2DOrthogonalConnectors);
     });
 
-    async function selectTechSchematicNode(tablero, sensor, title) {
-      state.selectedTechTarget = { tablero, sensor, title };
-      render2DUnifilarSchematic();
+    function renderNivel3CircuitsHtml(block) {
+      if (!block) return '';
+      const ci = block.carga_instalada_kw;
+      const md = block.maxima_demanda_kw;
+      const circuitos = block.circuitos || [];
+      if (ci === null && md === null && circuitos.length === 0 && !block.descripcion_plano) return '';
 
-      // Sync right unified ZEIA panel if a matching block exists
+      const ciMdHtml = (ci !== null && ci !== undefined) || (md !== null && md !== undefined)
+        ? `<div class="grid grid-cols-2 gap-2 mt-2 text-[11px] font-mono">
+             <div class="p-2 rounded-lg bg-blue-50 border border-blue-200 text-blue-900">C.I. (Diseño): <b>${ci !== null && ci !== undefined ? fmtNum(ci, 2) + ' kW' : '—'}</b></div>
+             <div class="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">M.D. (Diseño): <b>${md !== null && md !== undefined ? fmtNum(md, 2) + ' kW' : '—'}</b></div>
+           </div>`
+        : '';
+
+      const circHtml = circuitos.length > 0
+        ? `<div class="mt-2.5">
+             <p class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700 mb-1.5">Nivel 3 · Circuitos Derivados del Plano DXF (${circuitos.length})</p>
+             <div class="flex flex-wrap gap-1">
+               ${circuitos.map(c => `<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-900 border border-indigo-200 text-[10px] font-mono font-semibold">${escapeHtml(c)}</span>`).join('')}
+             </div>
+           </div>`
+        : '';
+
+      return `
+        <div class="p-3 rounded-xl border border-indigo-200 bg-white mb-2.5 shadow-xs">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-extrabold text-slate-900 text-xs">📐 Datos del Plano DXF · ${escapeHtml(block.nombre_tecnico)}</span>
+            ${block.tiene_telemetria === false ? '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">Sin sensor directo (dato de plano)</span>' : '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">Vinculado a sensor</span>'}
+          </div>
+          ${block.descripcion_plano ? `<p class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(block.descripcion_plano)}</p>` : ''}
+          ${ciMdHtml}
+          ${circHtml}
+        </div>
+      `;
+    }
+
+    async function selectTechSchematicNode(tablero, sensor, title, blockId = null, tieneTelemetria = true) {
+      state.selectedTechTarget = { tablero, sensor, title, blockId, tieneTelemetria };
+      render2DUnifilarSchematic(false);
+
       const matchBlock = (state.mapaCalor?.bloques || []).find(b =>
-        (sensor && b.nombre_tecnico === sensor) || (!sensor && b.nombre_tecnico === tablero)
+        (blockId && b.id === blockId) || (sensor && b.sensor_telemetria === sensor) || (!sensor && b.tablero_telemetria === tablero)
       );
       if (matchBlock) selectBlockInUnifiedPanel(matchBlock.id, false);
 
+      if (!tieneTelemetria) {
+        document.getElementById('techChartTitle').textContent = `Subtablero / Nodo DXF — ${title}`;
+        const ciTxt = matchBlock?.carga_instalada_kw !== null && matchBlock?.carga_instalada_kw !== undefined ? `C.I.: ${fmtNum(matchBlock.carga_instalada_kw, 2)} kW` : '';
+        const mdTxt = matchBlock?.maxima_demanda_kw !== null && matchBlock?.maxima_demanda_kw !== undefined ? `M.D.: ${fmtNum(matchBlock.maxima_demanda_kw, 2)} kW` : '';
+        const extra = [ciTxt, mdTxt, matchBlock?.capacidad_plano].filter(Boolean).join(' · ');
+        document.getElementById('techChartMeta').textContent =
+          `Sin sensor directo (dato de plano)${extra ? ' · ' + extra : ''}. Consumo consolidado en el Tablero General padre.`;
+        if (state.chartInstance) { state.chartInstance.destroy(); state.chartInstance = null; }
+        document.getElementById('techAnomSubtitle').textContent = `${title} · Dato de plano DXF`;
+        document.getElementById('techAnomCountPill').textContent = `${(matchBlock?.circuitos || []).length} circuitos`;
+        document.getElementById('techAnomList').innerHTML = renderNivel3CircuitsHtml(matchBlock) || `
+          <div class="p-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 text-slate-600">
+            <p class="font-bold text-slate-800">📐 Sin sensor directo (dato de plano)</p>
+            <p class="mt-1">Este nodo fue extraído del diagrama unifilar DXF y no cuenta con analizador IoT directo.</p>
+          </div>
+        `;
+        return;
+      }
+
       await loadTechSelectedSeries();
-      renderTechAnomaliesForTarget();
+      renderTechAnomaliesForTarget(matchBlock);
     }
 
     async function loadTechSelectedSeries() {
@@ -2408,12 +3226,16 @@
       });
     }
 
-    function renderTechAnomaliesForTarget() {
+    function renderTechAnomaliesForTarget(matchedBlock = null) {
       const target = state.selectedTechTarget;
       const listEl = document.getElementById('techAnomList');
       const subEl = document.getElementById('techAnomSubtitle');
       const countEl = document.getElementById('techAnomCountPill');
       if (!target || !state.diagnostico) return;
+
+      const activeBlock = matchedBlock || (state.mapaCalor?.bloques || []).find(b =>
+        (target.blockId && b.id === target.blockId) || (target.sensor && b.sensor_telemetria === target.sensor) || (!target.sensor && b.tablero_telemetria === target.tablero)
+      );
 
       subEl.textContent = target.sensor ? `${target.sensor} (${target.tablero})` : `Tablero ${target.tablero}`;
 
@@ -2478,7 +3300,8 @@
       countEl.textContent = `${items.length} hallazgo${items.length === 1 ? '' : 's'}`;
       countEl.className = `text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${items.length > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`;
 
-      listEl.innerHTML = items.length > 0
+      const dxfInfoHtml = renderNivel3CircuitsHtml(activeBlock);
+      const anomHtml = items.length > 0
         ? items.map(it => `
             <div class="p-3 rounded-xl border ${it.cls}">
               <div class="flex items-center justify-between gap-2 mb-1">
@@ -2491,6 +3314,7 @@
         : `<div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-medium text-center">
              ✓ Sin anomalías críticas registradas en este punto de medición.
            </div>`;
+      listEl.innerHTML = dxfInfoHtml + anomHtml;
     }
 
     // =========================================================================
@@ -3484,8 +4308,43 @@
       );
     }
 
+    const CHAT_SESSION_STORAGE_KEY = 'zeia_chat_session_id';
+
+    function generateChatSessionId() {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return `zeia_${window.crypto.randomUUID()}`;
+      }
+      return `zeia_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    }
+
+    function getChatSessionId() {
+      try {
+        let sid = (localStorage.getItem(CHAT_SESSION_STORAGE_KEY) || '').trim();
+        if (!sid) {
+          sid = generateChatSessionId();
+          localStorage.setItem(CHAT_SESSION_STORAGE_KEY, sid);
+        }
+        return sid;
+      } catch (_) {
+        if (!state.chatSessionId) state.chatSessionId = generateChatSessionId();
+        return state.chatSessionId;
+      }
+    }
+
+    function rotateChatSessionId() {
+      const oldSid = getChatSessionId();
+      const newSid = generateChatSessionId();
+      state.chatSessionId = newSid;
+      try { localStorage.setItem(CHAT_SESSION_STORAGE_KEY, newSid); } catch (_) {}
+      if (oldSid) {
+        fetch(`/chat/historial/${encodeURIComponent(oldSid)}`, { method: 'DELETE' }).catch(() => {});
+      }
+      return newSid;
+    }
+
     function resetChatForNewCompany(empresaName) {
       stopSpeaking();
+      rotateChatSessionId();
       state.chatHistory = [];
       const msgBox = document.getElementById('chatMessages');
       if (msgBox) msgBox.innerHTML = '';
@@ -3494,6 +4353,7 @@
 
     function clearChatHistory() {
       stopSpeaking();
+      rotateChatSessionId();
       state.chatHistory = [];
       const msgBox = document.getElementById('chatMessages');
       if (msgBox) msgBox.innerHTML = '';
@@ -3631,10 +4491,12 @@
 
       try {
         const localApiKey = (localStorage.getItem(LOCAL_GEMINI_KEY_STORAGE) || '').trim();
+        const sessionId = getChatSessionId();
         const bodyPayload = {
           pregunta: question,
           rol: state.mode,
-          historial: state.chatHistory.slice(-6),
+          session_id: sessionId,
+          historial: state.chatHistory.slice(-10),
         };
         if (localApiKey) bodyPayload.api_key = localApiKey;
 
@@ -3670,6 +4532,7 @@
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         closeUploadModal();
+        closeDbStatusModal();
         if (window.innerWidth < 1024) toggleMobilePanel(false);
       }
     });

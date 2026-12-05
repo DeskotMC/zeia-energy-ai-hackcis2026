@@ -21,6 +21,8 @@ from typing import Any
 
 import pymupdf
 
+from backend.app.database import save_boletas, save_report_json
+
 DEFAULT_RAW_DIR = Path("data/raw")
 DEFAULT_OUTPUT_PATH = Path("data/processed/tarifa_actual.json")
 DEFAULT_FX_PEN_PER_USD = 3.75  # Tipo de cambio referencial S/ por USD (configurable)
@@ -383,8 +385,11 @@ def run_parser_recibos(
     source_path: str | Path | list[str | Path] = DEFAULT_RAW_DIR,
     output_path: str | Path = DEFAULT_OUTPUT_PATH,
     fx_pen_per_usd: float = DEFAULT_FX_PEN_PER_USD,
+    db_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Procesa uno o múltiples PDFs de boletas (archivo, directorio o lista) y exporta data/processed/tarifa_actual.json."""
+    """Procesa uno o múltiples PDFs de boletas (archivo, directorio o lista),
+    guarda los registros en la tabla `boletas` de `zeia.db` y exporta `tarifa_actual.json`.
+    """
     output = Path(output_path)
     output.parent.mkdir(parents=True, exist_ok=True)
 
@@ -396,7 +401,15 @@ def run_parser_recibos(
     if not pdf_files:
         raise FileNotFoundError(f"No se encontraron archivos PDF en {source_path}")
 
-    parsed_bills = [parse_single_pdf(p, fx_pen_per_usd=fx_pen_per_usd) for p in pdf_files]
+    raw_parsed_bills = [parse_single_pdf(p, fx_pen_per_usd=fx_pen_per_usd) for p in pdf_files]
+    # Filtrar PDFs no-boleta (sin periodo ni monto facturado) cuando exista al menos una boleta válida
+    valid_bills = [
+        b
+        for b in raw_parsed_bills
+        if (b["anio"] is not None and b["mes"] is not None)
+        or ((b["totales_facturados"].get("total_consolidado_estimado_usd") or 0.0) > 0.0)
+    ]
+    parsed_bills = valid_bills if valid_bills else raw_parsed_bills
     parsed_bills.sort(key=lambda b: (b["anio"] or 0, b["mes"] or 0, b["archivo"]))
 
     recibo_vigente = parsed_bills[-1]
@@ -491,6 +504,33 @@ def run_parser_recibos(
     }
 
     output.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    # Persistir en base de datos relacional (`boletas` + `reportes_json`)
+    boletas_db_rows = [
+        {
+            "mes": b["mes"],
+            "anio": b["anio"],
+            "periodo": b["periodo"],
+            "cliente": b["cliente"],
+            "punto_suministro": b["punto_suministro"],
+            "proveedor": b["proveedor"],
+            "monto_total": b["totales_facturados"]["total_consolidado_estimado_usd"],
+            "monto_usd": b["totales_facturados"]["total_usd_con_igv"],
+            "monto_pen": b["totales_facturados"]["total_pen_con_igv"],
+            "tarifa_kwh": b["tarifas_unitarias"]["costo_marginal_kwh_con_igv_usd"],
+            "precio_energia_usd_mwh": b["tarifas_unitarias"]["precio_energia_nominal_usd_mwh"],
+            "energia_mwh": b["consumo_y_demanda"]["energia_activa_brg_mwh"],
+            "demanda_max_hp_kw": b["consumo_y_demanda"]["demanda_maxima_hp_kw"],
+            "demanda_coincidente_kw": b["consumo_y_demanda"]["demanda_mensual_coincidente_kw"],
+            "energia_reactiva_multa": b["penalidades"]["monto_reactiva_inductiva_con_igv_pen"],
+            "energia_reactiva_multa_usd": b["penalidades"]["monto_reactiva_inductiva_con_igv_usd"],
+            "archivo": b["archivo"],
+        }
+        for b in parsed_bills
+        if b["mes"] is not None and b["anio"] is not None
+    ]
+    save_boletas(boletas_db_rows, db_path=db_path)
+    save_report_json("tarifa", result, db_path=db_path)
     return result
 
 

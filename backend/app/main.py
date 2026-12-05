@@ -1,13 +1,14 @@
 """API REST FastAPI para el motor SaaS B2B de análisis energético (Zeia Energy AI).
 
 Endpoints principales:
-- POST /upload-and-analyze : Recibe CSV de sensores, PDF de boleta y plano unifilar opcional (DXF/PDF),
-                             ejecuta el pipeline completo (ingesta -> parser_recibo -> motor_ml ->
-                             parser_unifilar) y devuelve el diagnóstico junto al mapa de calor.
-- GET  /diagnostico        : Devuelve data/processed/diagnostico_empresa.json (Gerente / Bot).
-- GET  /mapa-calor         : Devuelve data/processed/mapa_calor.json (Mapa de Calor didáctico).
-- GET  /series-tiempo      : Devuelve datos horarios agrupados por sensor desde Parquet (Ingeniero).
-- POST /chat               : Asistente IA (NLP local TF-IDF + Gemini opcional) adaptado al rol activo.
+- POST /upload-and-analyze : Recibe CSV de sensores, PDF de boleta y plano unifilar (DXF/PDF/DWG),
+                             ejecuta el pipeline completo y persiste todo en la BD `data/zeia.db`.
+- GET  /diagnostico        : Lee el diagnóstico ejecutivo directamente desde `zeia.db`.
+- GET  /mapa-calor         : Lee el Mapa de Calor y jerarquía unifilar directamente desde `zeia.db`.
+- GET  /tarifa             : Lee el histórico de boletas y tarifa vigente directamente desde `zeia.db`.
+- GET  /series-tiempo      : Consulta `series_horarias` directamente desde `zeia.db` (sin CSV/Parquet).
+- POST /chat               : Agente IA Gemini 2.5 Flash con continuidad en `historial_chat` (`session_id`)
+                             y contexto estructurado directamente desde `zeia.db`.
 - POST /tts                : Síntesis de voz neuronal humana en español (edge-tts -> MP3).
 """
 
@@ -17,12 +18,11 @@ import json
 import re
 import shutil
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
 import edge_tts
-import polars as pl
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -30,6 +30,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
+from backend.app.database import (
+    DEFAULT_DB_PATH,
+    clear_chat_session,
+    get_latest_live_telemetry,
+    get_report_json,
+    get_table_counts,
+    ingest_live_telemetry,
+    init_db,
+    is_postgres,
+    query_series_horarias,
+    resolve_sqlite_path,
+)
 from backend.app.ingesta import DEFAULT_OUTPUT_PATH as PARQUET_PATH
 from backend.app.ingesta import run_ingesta
 from backend.app.motor_ml import DEFAULT_OUTPUT_PATH as DIAGNOSTICO_PATH
@@ -43,10 +55,12 @@ from backend.app.parser_unifilar import run_parser_unifilar
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 load_dotenv(BASE_DIR / ".env")
+init_db()
 
-UPLOADS_DIR = Path("data/uploads")
-DEMO_BACKUP_DIR = Path("data/demo_backup")
-PROCESSED_DIR = Path("data/processed")
+UPLOADS_DIR = BASE_DIR / "data" / "uploads"
+DEMO_BACKUP_DIR = BASE_DIR / "data" / "demo_backup"
+PROCESSED_DIR = BASE_DIR / "data" / "processed"
+DEMO_DB_BACKUP = DEMO_BACKUP_DIR / "zeia_demo.db"
 FRONTEND_INDEX_PATH = BASE_DIR / "frontend" / "index.html"
 CHUNK_SIZE = 1024 * 1024  # 1 MB streaming chunks para soportar CSVs pesados (>500 MB)
 NO_STORE_HEADERS = {
@@ -134,16 +148,16 @@ def root() -> Response:
 
 @app.get("/health", tags=["Sistema"])
 def health_check() -> dict[str, Any]:
-    """Verifica el estado del servicio y la disponibilidad de artefactos procesados."""
+    """Verifica el estado del servicio y la disponibilidad de la base de datos `zeia.db`."""
+    counts = get_table_counts()
+    db_file = resolve_sqlite_path()
     return {
         "status": "ok",
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "artefactos_listos": {
-            "consumo_horario_parquet": PARQUET_PATH.exists(),
-            "tarifa_actual_json": TARIFA_PATH.exists(),
-            "diagnostico_empresa_json": DIAGNOSTICO_PATH.exists(),
-            "mapa_calor_json": MAPA_CALOR_PATH.exists(),
-        },
+        "motor_bd": "postgresql" if is_postgres() else "sqlite",
+        "bd_lista": bool(counts.get("consumo_mensual", 0) > 0 and counts.get("nodos_unifilar", 0) > 0),
+        "archivo_bd": str(db_file) if not is_postgres() else "DATABASE_URL",
+        "tablas_bd": counts,
     }
 
 
@@ -228,30 +242,38 @@ async def upload_and_analyze(
 
 @app.post("/restore-demo", tags=["Pipeline"], response_model=None)
 def restore_demo() -> Response:
-    """Copia los respaldos originales de data/demo_backup/ de vuelta a data/processed/."""
-    if not DEMO_BACKUP_DIR.exists():
-        raise HTTPException(
-            status_code=404,
-            detail="No se encontró la carpeta data/demo_backup/ con el respaldo de la empresa demo.",
-        )
-
-    PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    """Restaura la base de datos demo (`data/demo_backup/zeia_demo.db` -> `data/zeia.db`)."""
     restored_files: list[str] = []
-    for filename in ("diagnostico_empresa.json", "mapa_calor.json", "tarifa_actual.json", "consumo_horario.parquet"):
-        src = DEMO_BACKUP_DIR / filename
-        if src.exists():
-            shutil.copy2(src, PROCESSED_DIR / filename)
-            restored_files.append(filename)
+    if DEMO_DB_BACKUP.exists() and not is_postgres():
+        target_db = resolve_sqlite_path()
+        target_db.parent.mkdir(parents=True, exist_ok=True)
+        # Eliminar archivos WAL/SHM residuales antes de restaurar la copia limpia
+        for suffix in ("-wal", "-shm"):
+            sidecar = Path(f"{target_db}{suffix}")
+            if sidecar.exists():
+                try:
+                    sidecar.unlink()
+                except Exception:
+                    pass
+        shutil.copy2(DEMO_DB_BACKUP, target_db)
+        restored_files.append("zeia.db")
+
+    if DEMO_BACKUP_DIR.exists():
+        PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+        for filename in ("diagnostico_empresa.json", "mapa_calor.json", "tarifa_actual.json"):
+            src = DEMO_BACKUP_DIR / filename
+            if src.exists():
+                shutil.copy2(src, PROCESSED_DIR / filename)
+                restored_files.append(filename)
 
     if not restored_files:
-        raise HTTPException(status_code=404, detail="No hay archivos de respaldo disponibles en data/demo_backup/.")
+        raise HTTPException(
+            status_code=404,
+            detail="No se encontró respaldo demo en data/demo_backup/.",
+        )
 
-    empresa_name = None
-    if DIAGNOSTICO_PATH.exists():
-        try:
-            empresa_name = json.loads(DIAGNOSTICO_PATH.read_text(encoding="utf-8")).get("metadata", {}).get("empresa")
-        except Exception:
-            empresa_name = None
+    diag = get_report_json("diagnostico") or {}
+    empresa_name = diag.get("metadata", {}).get("empresa")
 
     return JSONResponse(
         content={
@@ -264,167 +286,158 @@ def restore_demo() -> Response:
     )
 
 
+class TelemetryIngestRequest(BaseModel):
+    sensor_id: str = Field(..., min_length=1, max_length=120, description="Nombre o ID del medidor/sensor IoT (ej. 'Chiller 2')")
+    timestamp: str | None = Field(None, description="Fecha y hora ISO 8601 (opcional; por defecto hora UTC actual)")
+    kw: float = Field(..., ge=0.0, description="Potencia activa instantánea medida en kW")
+    fp: float | None = Field(None, ge=0.0, le=1.0, description="Factor de potencia (cos φ) opcional entre 0 y 1")
+    tablero: str | None = Field(None, max_length=120, description="Tablero padre opcional (se resuelve automáticamente desde zeia.db si se omite)")
+    voltaje_v: float | None = Field(None, ge=0.0, description="Voltaje línea-línea en V (opcional)")
+    corriente_a: float | None = Field(None, ge=0.0, description="Corriente promedio en A (opcional)")
+    kwh: float | None = Field(None, ge=0.0, description="Energía del intervalo en kWh (opcional; por defecto usa kw)")
+
+
+@app.post("/api/v1/telemetry", tags=["Telemetría IoT en Tiempo Real"])
+async def ingest_telemetry_live(req: TelemetryIngestRequest) -> dict[str, Any]:
+    """Ingesta lecturas JSON en tiempo real desde sensores IoT directo hacia `zeia.db` (sin depender de CSV),
+    evalúa al instante anomalías (pico, consumo fantasma nocturno o bajo factor de potencia) y actualiza KPIs.
+    """
+    try:
+        return await run_in_threadpool(
+            ingest_live_telemetry,
+            req.sensor_id,
+            req.kw,
+            req.timestamp,
+            req.fp,
+            req.tablero,
+            req.voltaje_v,
+            req.corriente_a,
+            req.kwh,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Error al ingestar telemetría en vivo: {exc}") from exc
+
+
+@app.get("/api/v1/telemetry/latest", tags=["Telemetría IoT en Tiempo Real"])
+async def get_telemetry_latest(
+    limit: int = Query(20, ge=1, le=200, description="Cantidad de lecturas recientes a devolver desde telemetria_vivo"),
+) -> dict[str, Any]:
+    """Devuelve las últimas lecturas recibidas en tiempo real desde la tabla `telemetria_vivo` de `zeia.db`."""
+    lecturas = await run_in_threadpool(get_latest_live_telemetry, limit)
+    return {
+        "status": "ok",
+        "total_devueltas": len(lecturas),
+        "lecturas": lecturas,
+    }
+
+
+TABLE_DESCRIPTIONS: dict[str, str] = {
+    "consumo_mensual": "Resumen mes a mes por tablero (kWh, USD/PEN, pico kW y horas fantasma)",
+    "anomalias": "Anomalías detectadas por IsolationForest y alertas IoT en vivo",
+    "nodos_unifilar": "Jerarquía completa del plano DXF (Media Tensión, TR, TG, subtableros y circuitos)",
+    "boletas": "Recibos eléctricos auditados (tarifa kWh, montos y multas por reactiva)",
+    "proyecciones": "Proyecciones mensuales de demanda y costo por tablero",
+    "historial_chat": "Memoria conversacional persistente por sesión con ZEIA",
+    "telemetria_vivo": "Lecturas IoT recibidas en tiempo real vía POST /api/v1/telemetry",
+    "series_horarias": "Series horarias consolidadas para consultas rápidas sin CSV",
+    "reportes_json": "Snapshots estructurados servidos desde la base de datos",
+}
+
+
+@app.get("/api/v1/db-status", tags=["Base de Datos"], response_model=None)
+async def get_db_status() -> Response:
+    """Devuelve el estado en vivo de `zeia.db`: nombre y filas de cada tabla y los últimos 5 registros de `telemetria_vivo`."""
+    counts = await run_in_threadpool(get_table_counts)
+    ultimas = await run_in_threadpool(get_latest_live_telemetry, 5)
+
+    pg_mode = is_postgres()
+    db_file_label = "PostgreSQL (DATABASE_URL)"
+    tamano_mb: float | None = None
+    if not pg_mode:
+        sqlite_path = resolve_sqlite_path()
+        try:
+            db_file_label = str(sqlite_path.relative_to(BASE_DIR)).replace("\\", "/")
+        except ValueError:
+            db_file_label = sqlite_path.name
+        if sqlite_path.exists():
+            tamano_mb = round(sqlite_path.stat().st_size / (1024 * 1024), 2)
+
+    ordered_tables = [
+        "consumo_mensual",
+        "anomalias",
+        "nodos_unifilar",
+        "boletas",
+        "proyecciones",
+        "historial_chat",
+        "telemetria_vivo",
+        "series_horarias",
+        "reportes_json",
+    ]
+    for tbl in counts:
+        if tbl not in ordered_tables:
+            ordered_tables.append(tbl)
+
+    tablas_detalle = [
+        {
+            "tabla": tbl,
+            "filas": int(counts.get(tbl, 0)),
+            "descripcion": TABLE_DESCRIPTIONS.get(tbl, "Tabla relacional de ZEIA"),
+        }
+        for tbl in ordered_tables
+        if tbl in counts
+    ]
+
+    payload = {
+        "status": "ok",
+        "motor": "PostgreSQL" if pg_mode else "SQLite",
+        "archivo_bd": db_file_label,
+        "tamano_mb": tamano_mb,
+        "total_tablas": len(tablas_detalle),
+        "total_filas": sum(item["filas"] for item in tablas_detalle),
+        "tablas": tablas_detalle,
+        "tablas_conteo": counts,
+        "ultimas_telemetria_vivo": ultimas,
+        "consultado_en": datetime.now(timezone.utc).isoformat(),
+    }
+    return JSONResponse(content=payload, headers=NO_STORE_HEADERS)
+
+
 @app.get("/diagnostico", tags=["Gerente y Bot"], response_model=None)
 def get_diagnostico() -> Response:
-    """Devuelve el diagnóstico ejecutivo persistido en data/processed/diagnostico_empresa.json (sin caché)."""
-    if not DIAGNOSTICO_PATH.exists():
+    """Devuelve el diagnóstico ejecutivo directamente desde la base de datos `zeia.db`."""
+    payload = get_report_json("diagnostico")
+    if not payload:
         raise HTTPException(
             status_code=404,
-            detail="No existe un diagnóstico procesado todavía. Suba archivos en POST /upload-and-analyze.",
+            detail="No existe un diagnóstico en la base de datos todavía. Suba archivos en POST /upload-and-analyze.",
         )
-    try:
-        payload = json.loads(DIAGNOSTICO_PATH.read_text(encoding="utf-8"))
-        return JSONResponse(content=payload, headers=NO_STORE_HEADERS)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"No se pudo leer diagnostico_empresa.json: {exc}") from exc
+    return JSONResponse(content=payload, headers=NO_STORE_HEADERS)
 
 
 @app.get("/mapa-calor", tags=["Mapa de Calor"], response_model=None)
 def get_mapa_calor() -> Response:
-    """Devuelve el Mapa de Calor didáctico persistido en data/processed/mapa_calor.json (sin caché)."""
-    if not MAPA_CALOR_PATH.exists():
+    """Devuelve el Mapa de Calor y jerarquía unifilar directamente desde `zeia.db`."""
+    payload = get_report_json("mapa_calor")
+    if not payload:
         raise HTTPException(
             status_code=404,
-            detail="No existe un mapa de calor procesado todavía. Suba archivos en POST /upload-and-analyze.",
+            detail="No existe un mapa de calor en la base de datos todavía. Suba archivos en POST /upload-and-analyze.",
         )
-    try:
-        payload = json.loads(MAPA_CALOR_PATH.read_text(encoding="utf-8"))
-        return JSONResponse(content=payload, headers=NO_STORE_HEADERS)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"No se pudo leer mapa_calor.json: {exc}") from exc
+    return JSONResponse(content=payload, headers=NO_STORE_HEADERS)
 
 
 @app.get("/tarifa", tags=["Gerente y Bot"], response_model=None)
 def get_tarifa() -> Response:
-    """Devuelve el histórico de boletas y tarifa vigente persistidos en data/processed/tarifa_actual.json (sin caché)."""
-    if not TARIFA_PATH.exists():
+    """Devuelve el histórico de boletas y tarifa vigente directamente desde `zeia.db`."""
+    payload = get_report_json("tarifa")
+    if not payload:
         raise HTTPException(
             status_code=404,
-            detail="No existe un archivo de tarifas procesado todavía. Suba archivos en POST /upload-and-analyze.",
+            detail="No existen tarifas en la base de datos todavía. Suba archivos en POST /upload-and-analyze.",
         )
-    try:
-        payload = json.loads(TARIFA_PATH.read_text(encoding="utf-8"))
-        return JSONResponse(content=payload, headers=NO_STORE_HEADERS)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"No se pudo leer tarifa_actual.json: {exc}") from exc
-
-
-def _build_series_tiempo_payload(
-    tablero: str | None,
-    sensor: str | None,
-    fecha_inicio: str | None,
-    fecha_fin: str | None,
-    ultimos_dias: int | None,
-    agregacion: Literal["horaria", "diaria"],
-) -> dict[str, Any]:
-    """Lee consumo_horario.parquet con Polars y devuelve las series agrupadas por sensor."""
-    lf = pl.scan_parquet(PARQUET_PATH)
-
-    if tablero:
-        lf = lf.filter(pl.col("tablero") == tablero)
-    if sensor:
-        lf = lf.filter(pl.col("sensor") == sensor)
-
-    if fecha_inicio:
-        try:
-            dt_ini = datetime.fromisoformat(fecha_inicio)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail="fecha_inicio debe usar formato ISO (YYYY-MM-DD)") from exc
-        lf = lf.filter(pl.col("fecha_hora") >= dt_ini)
-
-    if fecha_fin:
-        try:
-            dt_fin = datetime.fromisoformat(fecha_fin)
-            if len(fecha_fin) == 10:
-                dt_fin = dt_fin + timedelta(days=1) - timedelta(seconds=1)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail="fecha_fin debe usar formato ISO (YYYY-MM-DD)") from exc
-        lf = lf.filter(pl.col("fecha_hora") <= dt_fin)
-
-    df = lf.collect()
-    if df.is_empty():
-        return {
-            "agregacion": agregacion,
-            "total_sensores": 0,
-            "total_registros": 0,
-            "rango_fechas": {"inicio": None, "fin": None},
-            "sensores": [],
-        }
-
-    if ultimos_dias is not None and ultimos_dias > 0:
-        max_dt = df["fecha_hora"].max()
-        cutoff = max_dt - timedelta(days=ultimos_dias)
-        df = df.filter(pl.col("fecha_hora") >= cutoff)
-
-    if agregacion == "diaria":
-        df = (
-            df.with_columns(pl.col("fecha_hora").dt.truncate("1d").alias("fecha_hora"))
-            .group_by(["tablero", "sensor", "fecha_hora"])
-            .agg(
-                pl.col("dispositivo").first().alias("dispositivo"),
-                pl.col("consumo_kwh").sum().alias("consumo_kwh"),
-                pl.col("potencia_kw_promedio").mean().alias("potencia_kw_promedio"),
-                pl.col("potencia_kw_max").max().alias("potencia_kw_max"),
-                pl.col("potencia_reactiva_kvar_promedio").mean().alias("potencia_reactiva_kvar_promedio"),
-                pl.col("voltaje_promedio_v").mean().alias("voltaje_promedio_v"),
-                pl.col("corriente_promedio_a").mean().alias("corriente_promedio_a"),
-                pl.col("factor_potencia_estimado").median().alias("factor_potencia_estimado"),
-            )
-        )
-
-    df = df.sort(["tablero", "sensor", "fecha_hora"])
-
-    def _round_list(series: pl.Series, decimals: int = 2) -> list[float | None]:
-        return [round(float(v), decimals) if v is not None else None for v in series.to_list()]
-
-    sensores_out: list[dict[str, Any]] = []
-    for key, grp in df.group_by(["tablero", "sensor"], maintain_order=True):
-        tab_name, sen_name = key
-        consumo_total = float(grp["consumo_kwh"].sum() or 0.0)
-        prom_kw = float(grp["potencia_kw_promedio"].mean() or 0.0)
-        pico_kw = float(grp["potencia_kw_max"].max() or 0.0)
-        v_prom = grp["voltaje_promedio_v"].mean()
-        i_prom = grp["corriente_promedio_a"].mean()
-        fp_med = grp["factor_potencia_estimado"].median()
-        ultimo_kw = float(grp["potencia_kw_promedio"].tail(1).item() or 0.0)
-
-        sensores_out.append(
-            {
-                "tablero": tab_name,
-                "sensor": sen_name,
-                "dispositivo": grp["dispositivo"][0] if "dispositivo" in grp.columns else None,
-                "total_puntos": grp.height,
-                "resumen_unifilar": {
-                    "consumo_total_kwh": round(consumo_total, 2),
-                    "potencia_promedio_kw": round(prom_kw, 2),
-                    "potencia_pico_max_kw": round(pico_kw, 2),
-                    "ultima_lectura_kw": round(ultimo_kw, 2),
-                    "voltaje_promedio_v": round(float(v_prom), 2) if v_prom is not None else None,
-                    "corriente_promedio_a": round(float(i_prom), 2) if i_prom is not None else None,
-                    "factor_potencia_mediano": round(float(fp_med), 3) if fp_med is not None else None,
-                },
-                "series": {
-                    "timestamps": grp["fecha_hora"].dt.strftime("%Y-%m-%dT%H:%M:%S").to_list(),
-                    "consumo_kwh": _round_list(grp["consumo_kwh"], 2),
-                    "potencia_kw_max": _round_list(grp["potencia_kw_max"], 2),
-                    "potencia_reactiva_kvar": _round_list(grp["potencia_reactiva_kvar_promedio"], 2),
-                    "voltaje_v": _round_list(grp["voltaje_promedio_v"], 2),
-                    "corriente_a": _round_list(grp["corriente_promedio_a"], 2),
-                    "factor_potencia": _round_list(grp["factor_potencia_estimado"], 3),
-                },
-            }
-        )
-
-    return {
-        "agregacion": agregacion,
-        "total_sensores": len(sensores_out),
-        "total_registros": df.height,
-        "rango_fechas": {
-            "inicio": str(df["fecha_hora"].min()),
-            "fin": str(df["fecha_hora"].max()),
-        },
-        "sensores": sensores_out,
-    }
+    return JSONResponse(content=payload, headers=NO_STORE_HEADERS)
 
 
 @app.get("/series-tiempo", tags=["Ingeniero"], response_model=None)
@@ -436,14 +449,20 @@ async def get_series_tiempo(
     ultimos_dias: int | None = Query(None, ge=1, le=365, description="Devolver solo los últimos N días"),
     agregacion: Literal["horaria", "diaria"] = Query("horaria", description="Granularidad de la serie"),
 ) -> Response:
-    """Devuelve los datos horarios (o diarios) agrupados por sensor para gráficos y diagrama unifilar (sin caché)."""
-    if not PARQUET_PATH.exists():
-        raise HTTPException(
-            status_code=404,
-            detail="No existen series procesadas todavía. Suba archivos en POST /upload-and-analyze.",
-        )
+    """Devuelve los datos horarios (o diarios) agrupados por sensor consultando directamente `zeia.db`."""
+    if fecha_inicio:
+        try:
+            datetime.fromisoformat(fecha_inicio)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="fecha_inicio debe usar formato ISO (YYYY-MM-DD)") from exc
+    if fecha_fin:
+        try:
+            datetime.fromisoformat(fecha_fin)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="fecha_fin debe usar formato ISO (YYYY-MM-DD)") from exc
+
     payload = await run_in_threadpool(
-        _build_series_tiempo_payload,
+        query_series_horarias,
         tablero,
         sensor,
         fecha_inicio,
@@ -451,26 +470,31 @@ async def get_series_tiempo(
         ultimos_dias,
         agregacion,
     )
+    if payload.get("total_registros", 0) == 0 and not any([tablero, sensor, fecha_inicio, fecha_fin]):
+        raise HTTPException(
+            status_code=404,
+            detail="No existen series horarias en zeia.db todavía. Suba archivos en POST /upload-and-analyze.",
+        )
     return JSONResponse(content=payload, headers=NO_STORE_HEADERS)
 
 
 class ChatMensaje(BaseModel):
-    role: Literal["user", "assistant"]
+    role: Literal["user", "assistant", "model"]
     content: str = Field(..., max_length=2000)
 
 
 class ChatRequest(BaseModel):
-    pregunta: str = Field(..., min_length=1, max_length=1000, description="Pregunta del usuario sobre la empresa actual")
+    pregunta: str = Field(..., min_length=1, max_length=1000, description="Pregunta abierta del usuario sobre la empresa actual")
     rol: RolUsuario = Field("gerente", description="Rol activo: 'gerente' (didáctico) o 'ingeniero' (técnico)")
-    historial: list[ChatMensaje] = Field(default_factory=list, description="Mensajes recientes para dar contexto")
+    session_id: str | None = Field(None, max_length=128, description="Identificador persistente de sesión para memoria en historial_chat")
+    historial: list[ChatMensaje] = Field(default_factory=list, description="Respaldo opcional de mensajes recientes")
     api_key: str | None = Field(None, max_length=256, description="Clave opcional de Gemini enviada desde el navegador")
 
 
 @app.post("/chat", tags=["Asistente IA"])
 async def chat_asistente(req: ChatRequest) -> dict[str, Any]:
-    """Chatbot híbrido: usa Gemini 2.5 Flash si hay clave configurada (en .env, entorno o request),
-    o cae automáticamente al motor NLP local TF-IDF sin mostrar errores al usuario.
-    Devuelve siempre `respuesta` y 3 `sugerencias` dinámicas.
+    """Agente IA conversacional conectado a `zeia.db` con memoria persistente (`historial_chat` últimos 10 mensajes)
+    y Gemini 2.5 Flash para responder cualquier pregunta abierta sin condicionarla.
     """
     try:
         hist_dicts = [m.model_dump() for m in req.historial]
@@ -484,11 +508,19 @@ async def chat_asistente(req: ChatRequest) -> dict[str, Any]:
             PARQUET_PATH,
             TARIFA_PATH,
             req.api_key,
+            req.session_id,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Error en el asistente de chat: {exc}") from exc
+
+
+@app.delete("/chat/historial/{session_id}", tags=["Asistente IA"])
+def delete_chat_history(session_id: str) -> dict[str, Any]:
+    """Limpia el historial de conversación de un `session_id` en `zeia.db`."""
+    deleted = clear_chat_session(session_id)
+    return {"status": "ok", "session_id": session_id, "mensajes_eliminados": deleted}
 
 
 class TTSRequest(BaseModel):

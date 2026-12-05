@@ -23,11 +23,18 @@ data/raw/*.xls
 data/raw/*.parquet
 data/raw/*.dwg
 
+# Base de datos SQLite lista para despliegue en Render (incluida explícitamente en Git)
+!data/zeia.db
+!data/demo_backup/zeia_demo.db
+
 # Processed artifacts (regenerable) & temporary uploads
 data/processed/*.parquet
 data/processed/*.csv
 data/demo_backup/*.parquet
 data/uploads/
+*.db-wal
+*.db-shm
+*.db-journal
 
 # Temporary video generation artifacts, local presentation media & logs
 temp_video/

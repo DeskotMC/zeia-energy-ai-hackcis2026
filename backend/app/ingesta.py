@@ -17,6 +17,8 @@ from typing import Any
 
 import polars as pl
 
+from backend.app.database import save_series_horarias
+
 DEFAULT_RAW_DIR = Path("data/raw")
 DEFAULT_OUTPUT_PATH = Path("data/processed/consumo_horario.parquet")
 
@@ -219,20 +221,21 @@ def _infer_sensor_calibration(lf: pl.LazyFrame) -> pl.DataFrame:
     """
     sqrt3 = math.sqrt(3.0)
 
-    stats = (
-        lf.group_by(["tablero", "sensor"])
-        .agg(
-            pl.col("p_raw").abs().mean().alias("mean_abs_p"),
-            pl.col("q_raw").abs().mean().alias("mean_abs_q"),
-            pl.col("v_rs").median().alias("med_v_rs"),
-            pl.col("v_st").median().alias("med_v_st"),
-            pl.col("v_rt").median().alias("med_v_rt"),
-            pl.col("i_r").abs().mean().alias("mean_i_r"),
-            pl.col("i_s").abs().mean().alias("mean_i_s"),
-            pl.col("i_t").abs().mean().alias("mean_i_t"),
-        )
-        .collect()
+    stats_lf = lf.group_by(["tablero", "sensor"]).agg(
+        pl.len().alias("filas_crudas"),
+        pl.col("p_raw").abs().mean().alias("mean_abs_p"),
+        pl.col("q_raw").abs().mean().alias("mean_abs_q"),
+        pl.col("v_rs").median().alias("med_v_rs"),
+        pl.col("v_st").median().alias("med_v_st"),
+        pl.col("v_rt").median().alias("med_v_rt"),
+        pl.col("i_r").abs().mean().alias("mean_i_r"),
+        pl.col("i_s").abs().mean().alias("mean_i_s"),
+        pl.col("i_t").abs().mean().alias("mean_i_t"),
     )
+    try:
+        stats = stats_lf.collect(engine="streaming")
+    except Exception:
+        stats = stats_lf.collect()
 
     rows_out: list[dict[str, Any]] = []
     for r in stats.to_dicts():
@@ -288,11 +291,55 @@ def _infer_sensor_calibration(lf: pl.LazyFrame) -> pl.DataFrame:
     return pl.DataFrame(rows_out)
 
 
+def _persist_hourly_to_db(df_hourly: pl.DataFrame, db_path: str | Path | None = None) -> int:
+    """Guarda la telemetría horaria normalizada en la tabla `series_horarias` de zeia.db."""
+    df_db = df_hourly.select(
+        [
+            pl.col("fecha_hora").dt.strftime("%Y-%m-%dT%H:%M:%S").alias("fecha_hora"),
+            pl.col("tablero").cast(pl.String),
+            pl.col("sensor").cast(pl.String),
+            pl.col("dispositivo").cast(pl.String),
+            pl.col("consumo_kwh").cast(pl.Float64).round(4),
+            pl.col("potencia_kw_promedio").cast(pl.Float64).round(4),
+            pl.col("potencia_kw_max").cast(pl.Float64).round(4),
+            pl.col("potencia_kw_min").cast(pl.Float64).round(4),
+            pl.col("potencia_reactiva_kvar_promedio").cast(pl.Float64).round(4),
+            pl.col("voltaje_promedio_v").cast(pl.Float64).round(2),
+            pl.col("corriente_promedio_a").cast(pl.Float64).round(2),
+            pl.col("factor_potencia_estimado").cast(pl.Float64).round(4),
+            pl.col("anio").cast(pl.Int32),
+            pl.col("mes").cast(pl.Int32),
+            pl.col("dia_semana").cast(pl.Int32),
+            pl.col("hora").cast(pl.Int32),
+            pl.col("es_fin_de_semana").cast(pl.Int8),
+            pl.col("es_hora_punta").cast(pl.Int8),
+            pl.col("es_nocturno").cast(pl.Int8),
+        ]
+    )
+    rows = list(df_db.iter_rows())
+    return save_series_horarias(rows, db_path=db_path)
+
+
+def sync_parquet_to_db(
+    parquet_path: str | Path = DEFAULT_OUTPUT_PATH,
+    db_path: str | Path | None = None,
+) -> int:
+    """Carga un Parquet horario ya procesado y lo persiste en `series_horarias` de zeia.db."""
+    pq = Path(parquet_path)
+    if not pq.exists():
+        raise FileNotFoundError(f"No se encontró el archivo Parquet en {pq}")
+    df_hourly = pl.read_parquet(pq)
+    return _persist_hourly_to_db(df_hourly, db_path=db_path)
+
+
 def run_ingesta(
     source_path: str | Path | list[str | Path] = DEFAULT_RAW_DIR,
     output_path: str | Path = DEFAULT_OUTPUT_PATH,
+    db_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Ejecuta el pipeline de ingesta completo (uniendo 1 o múltiples CSV con pl.concat) y guarda consumo_horario.parquet."""
+    """Ejecuta el pipeline de ingesta completo (uniendo 1 o múltiples CSV con pl.concat),
+    persiste en `zeia.db` (`series_horarias`) y guarda respaldo en Parquet.
+    """
     source: Path | list[Path] = (
         [Path(p) for p in source_path] if isinstance(source_path, list) else Path(source_path)
     )
@@ -392,15 +439,22 @@ def run_ingesta(
             pl.col("hora").is_between(NIGHT_HOURS[0], NIGHT_HOURS[1]).alias("es_nocturno"),
         )
         .sort(["tablero", "sensor", "fecha_hora"])
-        .collect()
     )
+    try:
+        df_hourly = df_hourly.collect(engine="streaming")
+    except Exception:
+        df_hourly = df_hourly.collect()
 
     df_hourly.write_parquet(output, compression="zstd")
+    filas_bd = _persist_hourly_to_db(df_hourly, db_path=db_path)
+    total_filas_crudas = int(df_hourly["lecturas_en_hora"].sum() or 0)
 
     summary = {
         "archivos_procesados": [p.name for p in csv_files],
         "output_parquet": str(output),
+        "filas_crudas_procesadas": total_filas_crudas,
         "filas_horarias": df_hourly.height,
+        "filas_guardadas_bd": filas_bd,
         "tableros_detectados": df_hourly["tablero"].n_unique(),
         "sensores_detectados": df_hourly["sensor"].n_unique(),
         "fecha_min": str(df_hourly["fecha_hora"].min()),

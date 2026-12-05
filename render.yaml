@@ -11,6 +11,8 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.7
+      - key: DATABASE_URL
+        value: sqlite:///data/zeia.db
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
